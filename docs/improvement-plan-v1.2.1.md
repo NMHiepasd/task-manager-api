@@ -128,9 +128,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/service/auth_service.go`, handler auth, test, swagger, README.
 
-- [ ] Sửa `Login` theo ADR-0022; email không tồn tại, sai mật khẩu và (nếu chọn phương án a) bị khóa trả cùng body và mã lỗi
-- [ ] Test: ba tình huống cho cùng phản hồi và thời gian xấp xỉ nhờ hash giả
-- [ ] `make swagger`
+- [x] Sửa `Login` theo ADR-0022; email không tồn tại, sai mật khẩu và (nếu chọn phương án a) bị khóa trả cùng body và mã lỗi
+- [x] Test: ba tình huống cho cùng phản hồi và thời gian xấp xỉ nhờ hash giả
+- [x] `make swagger`
 
 **Xong khi:** test xanh, không còn mã 423 lộ ra nếu ADR chọn phương án a.
 

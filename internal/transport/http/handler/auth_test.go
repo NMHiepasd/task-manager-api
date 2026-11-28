@@ -204,10 +204,10 @@ func TestAuthHandler_Login(t *testing.T) {
 		require.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 	})
 
-	t.Run("Locked_423", func(t *testing.T) {
+	t.Run("Uniform401_ForLockedAndInvalidCredentials", func(t *testing.T) {
 		mock := &mockAuthService{
 			loginFn: func(_ context.Context, _ service.LoginInput) (*service.TokenResponse, error) {
-				return nil, service.ErrAccountLocked
+				return nil, service.ErrInvalidCredentials
 			},
 		}
 
@@ -227,8 +227,9 @@ func TestAuthHandler_Login(t *testing.T) {
 		rec := httptest.NewRecorder()
 
 		router.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusLocked, rec.Code)
+		require.Equal(t, http.StatusUnauthorized, rec.Code)
 		require.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
+		require.Contains(t, rec.Body.String(), `"code":"UNAUTHORIZED"`)
 	})
 }
 

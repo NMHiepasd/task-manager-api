@@ -657,9 +657,68 @@ func TestAuthService_Login_AccountLocked_DummyTimingDefense(t *testing.T) {
 		Password: "AnyPassword!",
 	})
 
-	require.ErrorIs(t, err, ErrAccountLocked)
+	require.ErrorIs(t, err, ErrInvalidCredentials)
 	require.Equal(t, 1, tracker.compareCount, "Must perform dummy comparison to prevent timing attack on locked account")
 	require.Empty(t, mock.recordedFailedLogins, "Must not increment failed login attempts when account is already locked")
+}
+
+func TestAuthService_Login_UniformFailureAcrossThreeScenarios(t *testing.T) {
+	h := hasher.NewBcryptHasher(bcrypt.MinCost)
+	hashed, err := h.HashPassword("CorrectPassword123!")
+	require.NoError(t, err)
+
+	futureLock := time.Now().Add(10 * time.Minute)
+	mock := &mockQuerier{
+		getUserByEmailFn: func(_ context.Context, email string) (repository.User, error) {
+			switch email {
+			case "nonexistent@example.com":
+				return repository.User{}, pgx.ErrNoRows
+			case "locked@example.com":
+				return repository.User{
+					ID:                  uuid.New(),
+					Email:               email,
+					PasswordHash:        hashed,
+					FailedLoginAttempts: 5,
+					LockedUntil:         pgtype.Timestamptz{Time: futureLock, Valid: true},
+				}, nil
+			default:
+				return repository.User{
+					ID:           uuid.New(),
+					Email:        email,
+					PasswordHash: hashed,
+				}, nil
+			}
+		},
+	}
+
+	tracker := &trackingHasher{PasswordHasher: h}
+	tm, err := token.NewJWTMaker("12345678901234567890123456789012")
+	require.NoError(t, err)
+
+	authSvc := NewAuthService(mock, tracker, tm, 15*time.Minute, 7*24*time.Hour)
+
+	scenarios := []struct {
+		name     string
+		email    string
+		password string
+	}{
+		{"NonExistentEmail", "nonexistent@example.com", "AnyPassword123!"},
+		{"WrongPassword", "valid@example.com", "WrongPassword123!"},
+		{"LockedAccountWithValidPassword", "locked@example.com", "CorrectPassword123!"},
+	}
+
+	for _, sc := range scenarios {
+		t.Run(sc.name, func(t *testing.T) {
+			beforeCount := tracker.compareCount
+			res, loginErr := authSvc.Login(context.Background(), LoginInput{
+				Email:    sc.email,
+				Password: sc.password,
+			})
+			require.Nil(t, res)
+			require.ErrorIs(t, loginErr, ErrInvalidCredentials)
+			require.Equal(t, beforeCount+1, tracker.compareCount, "all three failure scenarios must execute exactly one bcrypt comparison")
+		})
+	}
 }
 
 func TestAuthService_Login_AccountLockExpired_AllowsLogin(t *testing.T) {

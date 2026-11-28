@@ -169,18 +169,31 @@ func (s *authService) Login(ctx context.Context, input LoginInput) (*TokenRespon
 	if user.LockedUntil.Valid && user.LockedUntil.Time.After(time.Now()) {
 		// Run dummy comparison to equalize execution time and prevent timing attacks on locked accounts
 		_ = s.hasher.ComparePassword(s.dummyHash, input.Password)
-		return nil, ErrAccountLocked
+		slog.WarnContext(ctx, "Login attempt blocked because account is locked",
+			"event", "auth.login_blocked_locked_account",
+			"user_id", user.ID,
+			"locked_until", user.LockedUntil.Time.UTC().Format(time.RFC3339),
+		)
+		return nil, ErrInvalidCredentials
 	}
 
 	if err := s.hasher.ComparePassword(user.PasswordHash, input.Password); err != nil {
 		// Record failed login attempt and potentially lock the account
-		if _, recErr := s.repo.RecordFailedLogin(ctx, repository.RecordFailedLoginParams{
+		row, recErr := s.repo.RecordFailedLogin(ctx, repository.RecordFailedLoginParams{
 			ID:              user.ID,
 			Threshold:       s.lockoutThreshold,
 			DurationSeconds: s.lockoutDuration.Seconds(),
 			WindowSeconds:   s.lockoutWindow.Seconds(),
-		}); recErr != nil {
+		})
+		if recErr != nil {
 			slog.ErrorContext(ctx, "Failed to record failed login attempt", "user_id", user.ID, "error", recErr)
+		} else if row.LockedUntil.Valid && row.LockedUntil.Time.After(time.Now()) {
+			slog.WarnContext(ctx, "Account locked due to consecutive failed login attempts",
+				"event", "auth.account_locked",
+				"user_id", user.ID,
+				"failed_attempts", row.FailedLoginAttempts,
+				"locked_until", row.LockedUntil.Time.UTC().Format(time.RFC3339),
+			)
 		}
 		return nil, ErrInvalidCredentials
 	}
