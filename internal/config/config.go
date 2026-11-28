@@ -85,10 +85,12 @@ type Config struct {
 	MaxUserStorageMB         int64  `env:"MAX_USER_STORAGE_MB" envDefault:"500"`
 
 	// Webhooks
-	AllowLocalWebhooks       bool   `env:"ALLOW_LOCAL_WEBHOOKS" envDefault:"false"`
-	WebhookAllowPrivateHosts bool   `env:"WEBHOOK_ALLOW_PRIVATE_HOSTS" envDefault:"false"`
-	WebhookMaxRetry          int    `env:"WEBHOOK_MAX_RETRY" envDefault:"6"`
-	WebhookEncryptionKey     string `env:"WEBHOOK_ENCRYPTION_KEY" envDefault:"12345678901234567890123456789012"`
+	AllowLocalWebhooks           bool   `env:"ALLOW_LOCAL_WEBHOOKS" envDefault:"false"`
+	WebhookAllowPrivateHosts     bool   `env:"WEBHOOK_ALLOW_PRIVATE_HOSTS" envDefault:"false"`
+	WebhookMaxRetry              int    `env:"WEBHOOK_MAX_RETRY" envDefault:"6"`
+	WebhookEncryptionKey         string `env:"WEBHOOK_ENCRYPTION_KEY"`
+	WebhookEncryptionKeys        string `env:"WEBHOOK_ENCRYPTION_KEYS"`
+	WebhookEncryptionActiveKeyID string `env:"WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID"`
 }
 
 // Load parses environment variables into Config and validates required fields.
@@ -195,17 +197,29 @@ func (c *Config) Validate(env string) error {
 		if c.AllowLocalWebhooks || c.WebhookAllowPrivateHosts {
 			errs = append(errs, errors.New("ALLOW_LOCAL_WEBHOOKS / WEBHOOK_ALLOW_PRIVATE_HOSTS cannot be enabled in production"))
 		}
+	}
 
-		// 5. Webhook encryption key check: required and non-default in production
-		if strings.TrimSpace(c.WebhookEncryptionKey) == "" || c.WebhookEncryptionKey == "12345678901234567890123456789012" {
-			errs = append(errs, errors.New("WEBHOOK_ENCRYPTION_KEY is required and cannot be default insecure key in production"))
+	// Webhook encryption key validation: required in all environments except test
+	if targetEnv != "test" {
+		hasKey := strings.TrimSpace(c.WebhookEncryptionKey) != ""
+		hasRing := strings.TrimSpace(c.WebhookEncryptionKeys) != ""
+		if !hasKey && !hasRing {
+			errs = append(errs, errors.New("WEBHOOK_ENCRYPTION_KEY or WEBHOOK_ENCRYPTION_KEYS is required in non-test environments"))
+		}
+		if c.WebhookEncryptionKey == "12345678901234567890123456789012" {
+			errs = append(errs, errors.New("WEBHOOK_ENCRYPTION_KEY cannot be the default insecure key"))
 		}
 	}
 
-	// Webhook encryption key format validation across all environments if provided
-	if c.WebhookEncryptionKey != "" {
+	// Validate key formats if provided
+	if strings.TrimSpace(c.WebhookEncryptionKey) != "" {
 		if _, err := crypto.ParseKey(c.WebhookEncryptionKey); err != nil {
 			errs = append(errs, fmt.Errorf("invalid WEBHOOK_ENCRYPTION_KEY: %w", err))
+		}
+	}
+	if strings.TrimSpace(c.WebhookEncryptionKeys) != "" {
+		if _, err := crypto.ParseKeyRing(c.WebhookEncryptionKeys, c.WebhookEncryptionActiveKeyID); err != nil {
+			errs = append(errs, fmt.Errorf("invalid WEBHOOK_ENCRYPTION_KEYS: %w", err))
 		}
 	}
 
@@ -218,4 +232,12 @@ func (c *Config) GetWebhookEncryptionKey() ([]byte, error) {
 		return nil, errors.New("webhook encryption key is not set")
 	}
 	return crypto.ParseKey(c.WebhookEncryptionKey)
+}
+
+// GetWebhookKeyRing parses and returns the configured KeyRing from WEBHOOK_ENCRYPTION_KEYS and WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID.
+func (c *Config) GetWebhookKeyRing() (*crypto.KeyRing, error) {
+	if strings.TrimSpace(c.WebhookEncryptionKeys) == "" {
+		return nil, errors.New("WEBHOOK_ENCRYPTION_KEYS is not set")
+	}
+	return crypto.ParseKeyRing(c.WebhookEncryptionKeys, c.WebhookEncryptionActiveKeyID)
 }

@@ -140,10 +140,10 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `pkg/crypto/aes_gcm.go`, `pkg/crypto/keyring.go`, test, `internal/config/config.go`.
 
-- [ ] Định dạng `enc:v1:<keyID>:<base64>`; hàm `EncryptWithAAD` và `DecryptWithAAD`
-- [ ] Key ring: `WEBHOOK_ENCRYPTION_KEYS=id1:<khóa>,id2:<khóa>` cùng `WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID`; parse và validate
-- [ ] Bỏ khóa mặc định `1234...` khỏi `envDefault`; `Validate` yêu cầu có khóa ở mọi môi trường trừ test
-- [ ] Test: sai AAD, sai keyID, nhiều khóa trong ring, ciphertext bị sửa
+- [x] Định dạng `enc:v1:<keyID>:<base64>`; hàm `EncryptWithAAD` và `DecryptWithAAD`
+- [x] Key ring: `WEBHOOK_ENCRYPTION_KEYS=id1:<khóa>,id2:<khóa>` cùng `WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID`; parse và validate
+- [x] Bỏ khóa mặc định `1234...` khỏi `envDefault`; `Validate` yêu cầu có khóa ở mọi môi trường trừ test
+- [x] Test: sai AAD, sai keyID, nhiều khóa trong ring, ciphertext bị sửa
 
 **Xong khi:** package thuần, test xanh, chưa nối vào service.
 

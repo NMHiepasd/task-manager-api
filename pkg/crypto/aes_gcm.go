@@ -33,6 +33,11 @@ var (
 // Encrypt encrypts plaintext using AES-256-GCM with a randomly generated 12-byte nonce.
 // The returned string is Base64-encoded with the structure: [12-byte nonce][ciphertext][16-byte authentication tag].
 func Encrypt(plaintext []byte, key []byte) (string, error) {
+	return EncryptWithAAD(plaintext, key, nil)
+}
+
+// EncryptWithAAD encrypts plaintext using AES-256-GCM with optional Additional Authenticated Data (AAD).
+func EncryptWithAAD(plaintext, key, aad []byte) (string, error) {
 	if len(key) != KeySize {
 		return "", ErrInvalidKeySize
 	}
@@ -53,13 +58,18 @@ func Encrypt(plaintext []byte, key []byte) (string, error) {
 	}
 
 	// Seal appends ciphertext + authentication tag to the provided nonce buffer
-	sealed := gcm.Seal(nonce, nonce, plaintext, nil)
+	sealed := gcm.Seal(nonce, nonce, plaintext, aad)
 	return base64.StdEncoding.EncodeToString(sealed), nil
 }
 
 // Decrypt decodes a Base64-encoded payload, extracts the 12-byte nonce, and decrypts/verifies
 // the ciphertext using AES-256-GCM. Returns ErrDecryptionFailed if the tag does not verify.
 func Decrypt(ciphertextBase64 string, key []byte) ([]byte, error) {
+	return DecryptWithAAD(ciphertextBase64, key, nil)
+}
+
+// DecryptWithAAD decodes a Base64-encoded payload and decrypts/verifies it using AES-256-GCM and AAD.
+func DecryptWithAAD(ciphertextBase64 string, key, aad []byte) ([]byte, error) {
 	if len(key) != KeySize {
 		return nil, ErrInvalidKeySize
 	}
@@ -87,7 +97,7 @@ func Decrypt(ciphertextBase64 string, key []byte) ([]byte, error) {
 	nonce := raw[:gcm.NonceSize()]
 	cipherAndTag := raw[gcm.NonceSize():]
 
-	plaintext, err := gcm.Open(nil, nonce, cipherAndTag, nil)
+	plaintext, err := gcm.Open(nil, nonce, cipherAndTag, aad)
 	if err != nil {
 		return nil, ErrDecryptionFailed
 	}

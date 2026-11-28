@@ -238,3 +238,30 @@ func TestHelperStringErrors(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestEncryptDecryptWithAAD(t *testing.T) {
+	key, err := crypto.GenerateKey()
+	require.NoError(t, err)
+
+	plaintext := []byte("whsec_super_secret_payload")
+	aad := []byte("webhook-uuid-1234")
+
+	ciphertext, err := crypto.EncryptWithAAD(plaintext, key, aad)
+	require.NoError(t, err)
+	require.NotEmpty(t, ciphertext)
+
+	// Correct AAD succeeds
+	decrypted, err := crypto.DecryptWithAAD(ciphertext, key, aad)
+	require.NoError(t, err)
+	assert.Equal(t, plaintext, decrypted)
+
+	// Wrong AAD fails with ErrDecryptionFailed
+	_, err = crypto.DecryptWithAAD(ciphertext, key, []byte("webhook-uuid-9999"))
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, crypto.ErrDecryptionFailed))
+
+	// Nil AAD when encrypted with AAD also fails
+	_, err = crypto.DecryptWithAAD(ciphertext, key, nil)
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, crypto.ErrDecryptionFailed))
+}

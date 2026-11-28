@@ -45,6 +45,7 @@ func TestConfig_Validate_DevelopmentAllowsDefaults(t *testing.T) {
 		CORSAllowedOrigins:   []string{"http://localhost:3000"},
 		RequestTimeout:       30 * time.Second,
 		ServerWriteTimeout:   60 * time.Second,
+		WebhookEncryptionKey: "dev-super-secure-webhook-key-32!",
 		AuthLockoutThreshold: 5,
 		AuthLockoutDuration:  15 * time.Minute,
 		AuthLockoutWindow:    15 * time.Minute,
@@ -405,5 +406,57 @@ func TestConfig_Validate_WebhookEncryptionKey(t *testing.T) {
 		cfg := &config.Config{WebhookEncryptionKey: ""}
 		_, err := cfg.GetWebhookEncryptionKey()
 		require.Error(t, err)
+	})
+
+	t.Run("RequiresKeyInAllEnvsExceptTest", func(t *testing.T) {
+		for _, envName := range []string{"development", "staging", "production"} {
+			cfg := validProductionConfig()
+			cfg.AppEnv = envName
+			cfg.GinMode = "release"
+			cfg.WebhookEncryptionKey = ""
+			cfg.WebhookEncryptionKeys = ""
+			cfg.WebhookEncryptionActiveKeyID = ""
+
+			err := cfg.Validate(envName)
+			require.Error(t, err, "env %s must require webhook encryption key", envName)
+		}
+
+		// Allowed in test environment
+		cfgTest := validProductionConfig()
+		cfgTest.AppEnv = "test"
+		cfgTest.WebhookEncryptionKey = ""
+		cfgTest.WebhookEncryptionKeys = ""
+		cfgTest.WebhookEncryptionActiveKeyID = ""
+		require.NoError(t, cfgTest.Validate("test"))
+	})
+
+	t.Run("KeyRingConfigValidation", func(t *testing.T) {
+		cfg := validProductionConfig()
+		cfg.WebhookEncryptionKey = ""
+		cfg.WebhookEncryptionKeys = "k1:11111111111111111111111111111111,k2:22222222222222222222222222222222"
+		cfg.WebhookEncryptionActiveKeyID = "k2"
+
+		require.NoError(t, cfg.Validate("production"))
+		kr, err := cfg.GetWebhookKeyRing()
+		require.NoError(t, err)
+		assert.Equal(t, "k2", kr.ActiveKeyID())
+		assert.True(t, kr.HasKey("k1"))
+
+		// Invalid active key ID
+		cfg.WebhookEncryptionActiveKeyID = "missing"
+		err = cfg.Validate("production")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "WEBHOOK_ENCRYPTION_KEYS")
+	})
+
+	t.Run("LoadDoesNotDefaultInsecureKey", func(t *testing.T) {
+		t.Setenv("DB_URL", "postgres://user:pass@localhost:5432/db")
+		t.Setenv("JWT_SECRET", "test-secret-at-least-32-bytes-long!")
+		t.Setenv("WEBHOOK_ENCRYPTION_KEY", "")
+		t.Setenv("WEBHOOK_ENCRYPTION_KEYS", "")
+
+		cfg, err := config.Load()
+		require.NoError(t, err)
+		assert.Empty(t, cfg.WebhookEncryptionKey)
 	})
 }
