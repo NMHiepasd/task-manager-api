@@ -116,17 +116,22 @@ func (kr *KeyRing) HasKey(keyID string) bool {
 
 // Encrypt encrypts plaintext using the active key and optional AAD, returning "enc:v1:<keyID>:<base64>".
 func (kr *KeyRing) Encrypt(plaintext, aad []byte) (string, error) {
-	activeKey, ok := kr.keys[kr.activeKeyID]
+	return kr.EncryptWithKeyID(kr.activeKeyID, plaintext, aad)
+}
+
+// EncryptWithKeyID encrypts plaintext using a specific keyID in the ring and optional AAD.
+func (kr *KeyRing) EncryptWithKeyID(keyID string, plaintext, aad []byte) (string, error) {
+	key, ok := kr.keys[keyID]
 	if !ok {
-		return "", fmt.Errorf("%w: %s", ErrKeyNotFound, kr.activeKeyID)
+		return "", fmt.Errorf("%w: %s", ErrKeyNotFound, keyID)
 	}
 
-	b64, err := EncryptWithAAD(plaintext, activeKey, aad)
+	b64, err := EncryptWithAAD(plaintext, key, aad)
 	if err != nil {
 		return "", err
 	}
 
-	return fmt.Sprintf("%s%s:%s:%s", EncryptedPrefix, EncryptedVersionV1, kr.activeKeyID, b64), nil
+	return fmt.Sprintf("%s%s:%s:%s", EncryptedPrefix, EncryptedVersionV1, keyID, b64), nil
 }
 
 // Decrypt parses "enc:v1:<keyID>:<base64>" and decrypts it using the matching key and AAD.

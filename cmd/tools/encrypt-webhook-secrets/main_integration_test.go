@@ -193,3 +193,98 @@ func TestIntegration_EncryptWebhookSecrets_MixedDataAndIdempotency(t *testing.T)
 	assert.Equal(t, 5, pass2Report.AlreadyEncrypted)
 	assert.Equal(t, 0, pass2Report.Migrated)
 }
+
+func TestIntegration_EncryptWebhookSecrets_KeyRotation(t *testing.T) {
+	pool, store := setupMigrationTestDB(t)
+	ctx := context.Background()
+
+	k1, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	k2, err := crypto.GenerateKey()
+	require.NoError(t, err)
+
+	ringOnlyK1, err := crypto.NewKeyRing(map[string][]byte{"k1": k1}, "k1")
+	require.NoError(t, err)
+	ringOnlyK2, err := crypto.NewKeyRing(map[string][]byte{"k2": k2}, "k2")
+	require.NoError(t, err)
+	ringBoth, err := crypto.NewKeyRing(map[string][]byte{"k1": k1, "k2": k2}, "k2")
+	require.NoError(t, err)
+
+	user, err := store.CreateUser(ctx, repository.CreateUserParams{
+		Email:        "rotate_secrets@example.com",
+		PasswordHash: "hashed",
+		FullName:     "Rotation Tester",
+		Role:         "user",
+	})
+	require.NoError(t, err)
+
+	// Seed 2 webhooks encrypted with k1 and 1 already encrypted with k2
+	expectedSecrets := map[uuid.UUID]string{
+		uuid.New(): "whsec_rotate_secret_one_32bytes_min!",
+		uuid.New(): "whsec_rotate_secret_two_32bytes_min!",
+	}
+	for id, plain := range expectedSecrets {
+		enc, encErr := ringOnlyK1.Encrypt([]byte(plain), []byte(id.String()))
+		require.NoError(t, encErr)
+		_, createErr := store.CreateWebhook(ctx, repository.CreateWebhookParams{
+			ID:       pgtype.UUID{Bytes: id, Valid: true},
+			UserID:   user.ID,
+			Url:      "https://example.com/rot/" + id.String(),
+			Secret:   enc,
+			Events:   []string{"task.created"},
+			IsActive: true,
+		})
+		require.NoError(t, createErr)
+	}
+
+	whK2ID := uuid.New()
+	whK2Plain := "whsec_already_on_k2_32bytes_minimum!"
+	whK2Enc, err := ringOnlyK2.Encrypt([]byte(whK2Plain), []byte(whK2ID.String()))
+	require.NoError(t, err)
+	_, err = store.CreateWebhook(ctx, repository.CreateWebhookParams{
+		ID:       pgtype.UUID{Bytes: whK2ID, Valid: true},
+		UserID:   user.ID,
+		Url:      "https://example.com/rot/k2",
+		Secret:   whK2Enc,
+		Events:   []string{"task.created"},
+		IsActive: true,
+	})
+	require.NoError(t, err)
+
+	// 1. Rotation fails clearly if target key k2 is missing from ring
+	var errOut bytes.Buffer
+	_, err = runMigration(ctx, pool, ringOnlyK1, migrationOptions{RotateTo: "k2", BatchSize: 10}, &errOut)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "target rotation key \"k2\" is not present")
+
+	// 2. Rotation fails clearly if old key k1 is missing from ring (cannot decrypt k1 ciphertexts)
+	_, err = runMigration(ctx, pool, ringOnlyK2, migrationOptions{RotateTo: "k2", BatchSize: 10}, &errOut)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "encryption key not found in key ring: k1")
+
+	// 3. Rotation succeeds when ring contains both k1 and k2
+	var rotOut bytes.Buffer
+	rotReport, err := runMigration(ctx, pool, ringBoth, migrationOptions{RotateTo: "k2", BatchSize: 2}, &rotOut)
+	require.NoError(t, err)
+	assert.Equal(t, 3, rotReport.TotalScanned)
+	assert.Equal(t, 1, rotReport.AlreadyEncrypted)
+	assert.Equal(t, 2, rotReport.Migrated)
+
+	// 4. After rotation, a ring containing ONLY k2 (k1 revoked) must decrypt all 3 webhooks
+	for id, expectedPlain := range expectedSecrets {
+		wh, getErr := store.GetWebhookByID(ctx, id)
+		require.NoError(t, getErr)
+		assert.Contains(t, wh.Secret, "enc:v1:k2:")
+
+		decrypted, usedKeyID, decErr := ringOnlyK2.Decrypt(wh.Secret, []byte(id.String()))
+		require.NoError(t, decErr)
+		assert.Equal(t, "k2", usedKeyID)
+		assert.Equal(t, expectedPlain, string(decrypted))
+	}
+
+	// 5. Re-running rotation to k2 is idempotent (0 rows updated)
+	rotReport2, err := runMigration(ctx, pool, ringBoth, migrationOptions{RotateTo: "k2", BatchSize: 10}, &rotOut)
+	require.NoError(t, err)
+	assert.Equal(t, 3, rotReport2.AlreadyEncrypted)
+	assert.Equal(t, 0, rotReport2.Migrated)
+}

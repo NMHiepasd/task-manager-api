@@ -173,9 +173,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `cmd/tools/encrypt-webhook-secrets/main.go`, `docs/runbooks/webhook-key-rotation.md`, test.
 
-- [ ] Cờ `--rotate-to <keyID>` re-encrypt các dòng đang dùng khóa cũ, yêu cầu ring có cả khóa cũ và mới
-- [ ] Test: sau khi rotate, giải mã được bằng khóa mới; ring chỉ còn khóa cũ thì lỗi rõ ràng
-- [ ] Runbook các bước xoay khóa và thu hồi khóa cũ
+- [x] Cờ `--rotate-to <keyID>` re-encrypt các dòng đang dùng khóa cũ, yêu cầu ring có cả khóa cũ và mới
+- [x] Test: sau khi rotate, giải mã được bằng khóa mới; ring chỉ còn khóa cũ thì lỗi rõ ràng
+- [x] Runbook các bước xoay khóa và thu hồi khóa cũ
 
 **Xong khi:** test xanh, runbook đầy đủ.
 

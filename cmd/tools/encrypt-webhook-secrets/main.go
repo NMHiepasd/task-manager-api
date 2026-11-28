@@ -17,6 +17,7 @@ import (
 type migrationOptions struct {
 	DryRun    bool
 	BatchSize int
+	RotateTo  string
 }
 
 type migrationReport struct {
@@ -24,11 +25,13 @@ type migrationReport struct {
 	AlreadyEncrypted int
 	Migrated         int
 	DryRun           bool
+	TargetKeyID      string
 }
 
 func main() {
-	dryRun := flag.Bool("dry-run", false, "Scan and report plaintext secrets without modifying the database")
+	dryRun := flag.Bool("dry-run", false, "Scan and report secrets to migrate/rotate without modifying the database")
 	batchSize := flag.Int("batch-size", 100, "Number of webhooks processed per database batch")
+	rotateTo := flag.String("rotate-to", "", "Target key ID to re-encrypt existing ciphertexts onto")
 	flag.Parse()
 
 	cfg, err := config.Load()
@@ -56,6 +59,7 @@ func main() {
 	opts := migrationOptions{
 		DryRun:    *dryRun,
 		BatchSize: *batchSize,
+		RotateTo:  *rotateTo,
 	}
 
 	if _, err := runMigration(ctx, pool, keyRing, opts, os.Stdout); err != nil {
@@ -74,8 +78,17 @@ func runMigration(ctx context.Context, pool *pgxpool.Pool, keyRing *crypto.KeyRi
 		opts.BatchSize = 100
 	}
 
+	targetKeyID := keyRing.ActiveKeyID()
+	if opts.RotateTo != "" {
+		if !keyRing.HasKey(opts.RotateTo) {
+			return migrationReport{}, fmt.Errorf("target rotation key %q is not present in key ring", opts.RotateTo)
+		}
+		targetKeyID = opts.RotateTo
+	}
+
 	report := migrationReport{
-		DryRun: opts.DryRun,
+		DryRun:      opts.DryRun,
+		TargetKeyID: targetKeyID,
 	}
 
 	var lastID uuid.UUID
@@ -100,31 +113,73 @@ func runMigration(ctx context.Context, pool *pgxpool.Pool, keyRing *crypto.KeyRi
 		hasLastID = true
 		report.TotalScanned += len(rows)
 
-		var toUpdate []webhookRow
+		type pendingUpdate struct {
+			row       webhookRow
+			plaintext string
+		}
+		var toUpdate []pendingUpdate
+
 		for _, r := range rows {
 			if crypto.IsEncrypted(r.Secret) {
-				report.AlreadyEncrypted++
+				if opts.RotateTo == "" {
+					report.AlreadyEncrypted++
+					continue
+				}
+
+				plaintext, currentKeyID, decErr := keyRing.Decrypt(r.Secret, []byte(r.ID.String()))
+				if decErr != nil {
+					return report, fmt.Errorf("failed to decrypt webhook %s for rotation: %w", r.ID, decErr)
+				}
+				if currentKeyID == opts.RotateTo {
+					report.AlreadyEncrypted++
+					continue
+				}
+				toUpdate = append(toUpdate, pendingUpdate{row: r, plaintext: string(plaintext)})
 				continue
 			}
-			toUpdate = append(toUpdate, r)
+
+			toUpdate = append(toUpdate, pendingUpdate{row: r, plaintext: r.Secret})
 		}
 
 		if len(toUpdate) > 0 {
 			if opts.DryRun {
 				report.Migrated += len(toUpdate)
 			} else {
-				updated, err := encryptAndSaveBatch(ctx, pool, keyRing, toUpdate)
-				if err != nil {
-					return report, err
+				tx, txErr := pool.Begin(ctx)
+				if txErr != nil {
+					return report, fmt.Errorf("failed to begin batch transaction: %w", txErr)
 				}
-				report.Migrated += updated
+
+				batchUpdated := 0
+				for _, item := range toUpdate {
+					ciphertext, encErr := keyRing.EncryptWithKeyID(targetKeyID, []byte(item.plaintext), []byte(item.row.ID.String()))
+					if encErr != nil {
+						_ = tx.Rollback(ctx)
+						return report, fmt.Errorf("failed to encrypt secret for webhook %s: %w", item.row.ID, encErr)
+					}
+
+					tag, execErr := tx.Exec(ctx,
+						`UPDATE webhooks SET secret = $1, updated_at = NOW() WHERE id = $2 AND secret = $3`,
+						ciphertext, item.row.ID, item.row.Secret,
+					)
+					if execErr != nil {
+						_ = tx.Rollback(ctx)
+						return report, fmt.Errorf("failed to update webhook %s: %w", item.row.ID, execErr)
+					}
+					batchUpdated += int(tag.RowsAffected())
+				}
+
+				if commitErr := tx.Commit(ctx); commitErr != nil {
+					return report, fmt.Errorf("failed to commit batch transaction: %w", commitErr)
+				}
+				report.Migrated += batchUpdated
 			}
 		}
 	}
 
 	_, _ = fmt.Fprintf(out,
-		"Webhook secret migration report (dry_run=%v, active_key=%s): scanned=%d, already_encrypted=%d, migrated=%d\n",
-		report.DryRun, keyRing.ActiveKeyID(), report.TotalScanned, report.AlreadyEncrypted, report.Migrated,
+		"Webhook secret migration report (dry_run=%v, target_key=%s): scanned=%d, already_encrypted=%d, migrated=%d\n",
+		report.DryRun, targetKeyID, report.TotalScanned, report.AlreadyEncrypted, report.Migrated,
 	)
 
 	return report, nil
@@ -164,36 +219,4 @@ func fetchBatchAfter(ctx context.Context, pool *pgxpool.Pool, afterID uuid.UUID,
 		result = append(result, r)
 	}
 	return result, pgRows.Err()
-}
-
-func encryptAndSaveBatch(ctx context.Context, pool *pgxpool.Pool, keyRing *crypto.KeyRing, rows []webhookRow) (int, error) {
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("failed to begin batch transaction: %w", err)
-	}
-	defer func() {
-		_ = tx.Rollback(ctx)
-	}()
-
-	updated := 0
-	for _, r := range rows {
-		ciphertext, encErr := keyRing.Encrypt([]byte(r.Secret), []byte(r.ID.String()))
-		if encErr != nil {
-			return 0, fmt.Errorf("failed to encrypt secret for webhook %s: %w", r.ID, encErr)
-		}
-
-		tag, execErr := tx.Exec(ctx,
-			`UPDATE webhooks SET secret = $1, updated_at = NOW() WHERE id = $2 AND secret = $3`,
-			ciphertext, r.ID, r.Secret,
-		)
-		if execErr != nil {
-			return 0, fmt.Errorf("failed to update webhook %s: %w", r.ID, execErr)
-		}
-		updated += int(tag.RowsAffected())
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("failed to commit batch transaction: %w", err)
-	}
-	return updated, nil
 }
