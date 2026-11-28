@@ -82,6 +82,9 @@ test-migrations: ## Test schema migrations up, down, and up again
 sqlc: ## Generate type-safe Go code with sqlc
 	MSYS_NO_PATHCONV=1 docker run --rm -v "${PWD}:/src" -w //src sqlc/sqlc:latest generate
 
+encrypt-webhook-secrets: ## Encrypt legacy plaintext webhook secrets in database
+	go run ./cmd/tools/encrypt-webhook-secrets
+
 docker-up: ## Start Docker services
 	docker compose up -d
 

@@ -163,9 +163,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `cmd/tools/encrypt-webhook-secrets/main.go`, `Makefile`, test integration, `docs/runbooks/webhook-secrets-migration.md`.
 
-- [ ] Mã hóa các secret plaintext theo lô, idempotent (bỏ qua dòng đã có `enc:`), cờ `--dry-run`, in báo cáo số dòng
-- [ ] Test integration với dữ liệu hỗn hợp
-- [ ] Runbook: deploy bản mới, chạy lệnh, rồi tắt `WEBHOOK_ALLOW_LEGACY_PLAINTEXT`
+- [x] Mã hóa các secret plaintext theo lô, idempotent (bỏ qua dòng đã có `enc:`), cờ `--dry-run`, in báo cáo số dòng
+- [x] Test integration với dữ liệu hỗn hợp
+- [x] Runbook: deploy bản mới, chạy lệnh, rồi tắt `WEBHOOK_ALLOW_LEGACY_PLAINTEXT`
 
 **Xong khi:** chạy lại lệnh lần hai không đổi gì.
 
