@@ -151,11 +151,11 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/service/webhook_service.go`, `internal/worker/processor.go`, test.
 
-- [ ] Tạo hoặc sửa secret: mã hóa bằng khóa active, AAD là id webhook
-- [ ] Worker: giá trị có tiền tố `enc:` mà giải mã lỗi thì `SkipRetry` và ghi delivery thất bại kèm lý do rõ ràng, không bao giờ dùng ciphertext làm secret
-- [ ] Giá trị không có tiền tố (dữ liệu cũ) chỉ được chấp nhận khi `WEBHOOK_ALLOW_LEGACY_PLAINTEXT=true`
-- [ ] Xóa hàm `decryptSecretWithFallback`
-- [ ] Test các nhánh: khóa đúng, khóa sai, dữ liệu cũ khi cờ bật và khi cờ tắt
+- [x] Tạo hoặc sửa secret: mã hóa bằng khóa active, AAD là id webhook
+- [x] Worker: giá trị có tiền tố `enc:` mà giải mã lỗi thì `SkipRetry` và ghi delivery thất bại kèm lý do rõ ràng, không bao giờ dùng ciphertext làm secret
+- [x] Giá trị không có tiền tố (dữ liệu cũ) chỉ được chấp nhận khi `WEBHOOK_ALLOW_LEGACY_PLAINTEXT=true`
+- [x] Xóa hàm `decryptSecretWithFallback`
+- [x] Test các nhánh: khóa đúng, khóa sai, dữ liệu cũ khi cờ bật và khi cờ tắt
 
 **Xong khi:** không còn đường nào ký bằng ciphertext.
 

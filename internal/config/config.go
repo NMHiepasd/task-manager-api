@@ -91,6 +91,7 @@ type Config struct {
 	WebhookEncryptionKey         string `env:"WEBHOOK_ENCRYPTION_KEY"`
 	WebhookEncryptionKeys        string `env:"WEBHOOK_ENCRYPTION_KEYS"`
 	WebhookEncryptionActiveKeyID string `env:"WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID"`
+	WebhookAllowLegacyPlaintext  bool   `env:"WEBHOOK_ALLOW_LEGACY_PLAINTEXT" envDefault:"false"`
 }
 
 // Load parses environment variables into Config and validates required fields.
@@ -234,10 +235,18 @@ func (c *Config) GetWebhookEncryptionKey() ([]byte, error) {
 	return crypto.ParseKey(c.WebhookEncryptionKey)
 }
 
-// GetWebhookKeyRing parses and returns the configured KeyRing from WEBHOOK_ENCRYPTION_KEYS and WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID.
+// GetWebhookKeyRing parses and returns the configured KeyRing from WEBHOOK_ENCRYPTION_KEYS
+// (or falls back to wrapping WEBHOOK_ENCRYPTION_KEY under key ID "default").
 func (c *Config) GetWebhookKeyRing() (*crypto.KeyRing, error) {
-	if strings.TrimSpace(c.WebhookEncryptionKeys) == "" {
-		return nil, errors.New("WEBHOOK_ENCRYPTION_KEYS is not set")
+	if strings.TrimSpace(c.WebhookEncryptionKeys) != "" {
+		return crypto.ParseKeyRing(c.WebhookEncryptionKeys, c.WebhookEncryptionActiveKeyID)
 	}
-	return crypto.ParseKeyRing(c.WebhookEncryptionKeys, c.WebhookEncryptionActiveKeyID)
+	if strings.TrimSpace(c.WebhookEncryptionKey) != "" {
+		key, err := crypto.ParseKey(c.WebhookEncryptionKey)
+		if err != nil {
+			return nil, err
+		}
+		return crypto.NewKeyRing(map[string][]byte{"default": key}, "default")
+	}
+	return nil, errors.New("WEBHOOK_ENCRYPTION_KEYS is not set")
 }

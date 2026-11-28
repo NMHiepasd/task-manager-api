@@ -14,6 +14,7 @@ import (
 
 const createWebhook = `-- name: CreateWebhook :one
 INSERT INTO webhooks (
+    id,
     user_id,
     project_id,
     url,
@@ -21,6 +22,7 @@ INSERT INTO webhooks (
     events,
     is_active
 ) VALUES (
+    COALESCE($7::uuid, gen_random_uuid()),
     $1, $2, $3, $4, $5, $6
 ) RETURNING id, user_id, project_id, url, secret, events, is_active, created_at, updated_at
 `
@@ -32,6 +34,7 @@ type CreateWebhookParams struct {
 	Secret    string      `json:"secret"`
 	Events    []string    `json:"events"`
 	IsActive  bool        `json:"is_active"`
+	ID        pgtype.UUID `json:"id"`
 }
 
 func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) (Webhook, error) {
@@ -42,6 +45,7 @@ func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) (W
 		arg.Secret,
 		arg.Events,
 		arg.IsActive,
+		arg.ID,
 	)
 	var i Webhook
 	err := row.Scan(

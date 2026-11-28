@@ -331,7 +331,10 @@ cp .env.example .env
 | `MAX_UPLOAD_SIZE_MB` | `10` | Maximum file upload size in MB |
 | `ALLOW_LOCAL_WEBHOOKS` | `false` | Allow webhook delivery to loopback and private networks (testing only) |
 | `WEBHOOK_MAX_RETRY` | `6` | Maximum retry attempts for failed webhook deliveries |
-| `WEBHOOK_ENCRYPTION_KEY` | *(required in prod)* | 32-byte master key for AES-256 encryption of webhook secrets in database (raw, 64-char hex, or 44-char base64) |
+| `WEBHOOK_ENCRYPTION_KEYS` | *(required in non-test)* | Comma-separated AES-256 key ring (`id1:<key1>,id2:<key2>`) for webhook secret encryption |
+| `WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID` | *(required with key ring)* | Active key ID in `WEBHOOK_ENCRYPTION_KEYS` used for new encryptions |
+| `WEBHOOK_ALLOW_LEGACY_PLAINTEXT` | `false` | Allow delivering webhooks with legacy unencrypted plaintext secrets |
+| `WEBHOOK_ENCRYPTION_KEY` | *(legacy fallback)* | Single 32-byte key fallback if `WEBHOOK_ENCRYPTION_KEYS` is not set |
 
 ### Quickstart with Docker
 

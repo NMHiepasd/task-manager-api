@@ -410,16 +410,21 @@ func TestWebhookService_SecretEncryption(t *testing.T) {
 	encKey, err := crypto.GenerateKey()
 	require.NoError(t, err)
 
+	keyRing, err := crypto.NewKeyRing(map[string][]byte{"v1-active": encKey}, "v1-active")
+	require.NoError(t, err)
+
 	userID := uuid.New()
 	customSecret := "sample_secret_key_32_chars_very_secure!"
 
-	t.Run("CreateWebhook_EncryptsSecretInDatabase", func(t *testing.T) {
+	t.Run("CreateWebhook_EncryptsSecretWithKeyRingAndWebhookIDAAD", func(t *testing.T) {
 		var capturedSecretInDB string
+		var capturedID uuid.UUID
 		mockQ := &mockWebhookQuerier{
 			createWebhookFn: func(_ context.Context, arg repository.CreateWebhookParams) (repository.Webhook, error) {
 				capturedSecretInDB = arg.Secret
+				capturedID = uuid.UUID(arg.ID.Bytes)
 				return repository.Webhook{
-					ID:        uuid.New(),
+					ID:        capturedID,
 					UserID:    arg.UserID,
 					Url:       arg.Url,
 					Secret:    arg.Secret,
@@ -431,7 +436,7 @@ func TestWebhookService_SecretEncryption(t *testing.T) {
 			},
 		}
 
-		svc := NewWebhookService(mockQ, nil, true, encKey)
+		svc := NewWebhookService(mockQ, nil, true, keyRing)
 		res, err := svc.CreateWebhook(context.Background(), userID, CreateWebhookRequest{
 			URL:    "http://localhost:8080/hook",
 			Secret: customSecret,
@@ -442,22 +447,25 @@ func TestWebhookService_SecretEncryption(t *testing.T) {
 		// 1. Response returns plaintext secret to caller upon creation
 		assert.Equal(t, customSecret, res.Secret)
 
-		// 2. Secret stored in database must NOT be plaintext
+		// 2. Secret stored in database must use enc:v1:v1-active: format
 		assert.NotEqual(t, customSecret, capturedSecretInDB)
+		assert.Contains(t, capturedSecretInDB, "enc:v1:v1-active:")
 
-		// 3. Secret stored in database can be decrypted back to plaintext with encKey
-		decrypted, err := crypto.DecryptString(capturedSecretInDB, encKey)
+		// 3. Secret stored in database can be decrypted back using webhook ID as AAD
+		decrypted, keyID, err := keyRing.Decrypt(capturedSecretInDB, []byte(res.ID.String()))
 		require.NoError(t, err)
-		assert.Equal(t, customSecret, decrypted)
+		assert.Equal(t, "v1-active", keyID)
+		assert.Equal(t, customSecret, string(decrypted))
 	})
 
 	t.Run("DispatchEvent_EnqueuesWebhookIDWithoutSecret", func(t *testing.T) {
 		dist := &mockWebhookDistributor{}
-		encryptedSecret, err := crypto.EncryptString(customSecret, encKey)
+		whID := uuid.New()
+		encryptedSecret, err := keyRing.Encrypt([]byte(customSecret), []byte(whID.String()))
 		require.NoError(t, err)
 
 		wh := repository.Webhook{
-			ID:     uuid.New(),
+			ID:     whID,
 			UserID: userID,
 			Url:    "https://hook.com",
 			Secret: encryptedSecret,
@@ -469,7 +477,7 @@ func TestWebhookService_SecretEncryption(t *testing.T) {
 			},
 		}
 
-		svc := NewWebhookService(mockQ, dist, false, encKey)
+		svc := NewWebhookService(mockQ, dist, false, keyRing)
 		err = svc.DispatchEvent(context.Background(), userID, nil, "task.created", map[string]any{"task_id": "123"})
 		require.NoError(t, err)
 		require.Len(t, dist.sent, 1)

@@ -220,11 +220,11 @@ func main() {
 		}
 	}
 
-	webhookKey, err := cfg.GetWebhookEncryptionKey()
+	webhookKeyRing, err := cfg.GetWebhookKeyRing()
 	if err != nil {
-		log.Warn("Webhook encryption key unavailable; stored secrets will not be encrypted", "error", err)
+		log.Warn("Webhook encryption key ring unavailable; stored secrets will not be encrypted", "error", err)
 	}
-	webhookService := service.NewWebhookService(store, taskDistributor, cfg.AllowLocalWebhooks || cfg.WebhookAllowPrivateHosts, webhookKey)
+	webhookService := service.NewWebhookService(store, taskDistributor, cfg.AllowLocalWebhooks || cfg.WebhookAllowPrivateHosts, webhookKeyRing)
 	if d, ok := taskService.(service.EventDispatchable); ok {
 		d.SetEventDispatcher(webhookService)
 	}

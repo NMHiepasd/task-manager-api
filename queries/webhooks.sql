@@ -1,5 +1,6 @@
 -- name: CreateWebhook :one
 INSERT INTO webhooks (
+    id,
     user_id,
     project_id,
     url,
@@ -7,6 +8,7 @@ INSERT INTO webhooks (
     events,
     is_active
 ) VALUES (
+    COALESCE(sqlc.narg('id')::uuid, gen_random_uuid()),
     $1, $2, $3, $4, $5, $6
 ) RETURNING *;
 

@@ -307,9 +307,10 @@ func TestProcessSendWebhook(t *testing.T) {
 		}
 
 		processor := &RedisTaskProcessor{
-			store:      store,
-			log:        log,
-			httpClient: ts.Client(),
+			store:                       store,
+			log:                         log,
+			httpClient:                  ts.Client(),
+			webhookAllowLegacyPlaintext: true,
 		}
 
 		deliveryID := uuid.New()
@@ -369,9 +370,10 @@ func TestProcessSendWebhook(t *testing.T) {
 		}
 
 		processor := &RedisTaskProcessor{
-			store:      store,
-			log:        log,
-			httpClient: ts.Client(),
+			store:                       store,
+			log:                         log,
+			httpClient:                  ts.Client(),
+			webhookAllowLegacyPlaintext: true,
 		}
 
 		deliveryID := uuid.New()
@@ -436,9 +438,10 @@ func TestProcessSendWebhook(t *testing.T) {
 		}
 
 		processor := &RedisTaskProcessor{
-			store:      store,
-			log:        log,
-			httpClient: ts.Client(),
+			store:                       store,
+			log:                         log,
+			httpClient:                  ts.Client(),
+			webhookAllowLegacyPlaintext: true,
 		}
 
 		payload := SendWebhookPayload{
@@ -483,9 +486,10 @@ func TestProcessSendWebhook(t *testing.T) {
 		}
 
 		processor := &RedisTaskProcessor{
-			store:      store,
-			log:        log,
-			httpClient: webhook.NewSafeHTTPClient(false, 2*time.Second),
+			store:                       store,
+			log:                         log,
+			httpClient:                  webhook.NewSafeHTTPClient(false, 2*time.Second),
+			webhookAllowLegacyPlaintext: true,
 		}
 
 		payload := SendWebhookPayload{
@@ -516,9 +520,10 @@ func TestProcessSendWebhook(t *testing.T) {
 
 		mockTransport := &errTransport{err: errors.New("dial tcp 93.184.216.34:443: i/o timeout")}
 		processor := &RedisTaskProcessor{
-			store:      store,
-			log:        log,
-			httpClient: &http.Client{Transport: mockTransport},
+			store:                       store,
+			log:                         log,
+			httpClient:                  &http.Client{Transport: mockTransport},
+			webhookAllowLegacyPlaintext: true,
 		}
 
 		payload := SendWebhookPayload{
@@ -559,9 +564,10 @@ func TestProcessSendWebhook(t *testing.T) {
 		}
 
 		processor := &RedisTaskProcessor{
-			store:      store,
-			log:        log,
-			httpClient: webhook.NewSafeHTTPClient(true, 2*time.Second),
+			store:                       store,
+			log:                         log,
+			httpClient:                  webhook.NewSafeHTTPClient(true, 2*time.Second),
+			webhookAllowLegacyPlaintext: true,
 		}
 
 		payload := SendWebhookPayload{
@@ -647,13 +653,17 @@ func TestProcessSendWebhook(t *testing.T) {
 		assert.False(t, httpCalled, "inactive webhook must not make HTTP request")
 	})
 
-	t.Run("encrypted secret decrypted and verified successfully", func(t *testing.T) {
+	t.Run("encrypted secret decrypted with keyring and AAD successfully", func(t *testing.T) {
 		encKey, err := crypto.GenerateKey()
 		require.NoError(t, err)
 
+		keyRing, err := crypto.NewKeyRing(map[string][]byte{"k1": encKey}, "k1")
+		require.NoError(t, err)
+
+		whID := uuid.New()
 		//nolint:gosec // G101: Test dummy secret key
 		rawSecret := "plain_test_webhook_signing_secret_32b!"
-		encryptedSecret, err := crypto.EncryptString(rawSecret, encKey)
+		encryptedSecret, err := keyRing.Encrypt([]byte(rawSecret), []byte(whID.String()))
 		require.NoError(t, err)
 
 		var receivedSig, receivedID, receivedTs string
@@ -680,17 +690,17 @@ func TestProcessSendWebhook(t *testing.T) {
 		}
 
 		processor := &RedisTaskProcessor{
-			store:                store,
-			log:                  log,
-			httpClient:           ts.Client(),
-			webhookEncryptionKey: encKey,
+			store:          store,
+			log:            log,
+			httpClient:     ts.Client(),
+			webhookKeyRing: keyRing,
 		}
 
 		deliveryID := uuid.New()
 		payloadBody := []byte(`{"event":"test_crypto"}`)
 		payload := SendWebhookPayload{
 			DeliveryID: deliveryID,
-			WebhookID:  uuid.New(),
+			WebhookID:  whID,
 			TargetURL:  ts.URL,
 			EventType:  "task.created",
 			Payload:    payloadBody,
@@ -705,6 +715,137 @@ func TestProcessSendWebhook(t *testing.T) {
 		// Verification with the plain decrypted secret must succeed
 		verifyErr := webhook.VerifyV2(rawSecret, receivedTs, receivedID, receivedBody, receivedSig, time.Now(), 5*time.Minute)
 		assert.NoError(t, verifyErr, "signature must match raw secret when decrypted by worker")
+	})
+
+	t.Run("encrypted secret decryption failure returns SkipRetry and records failed delivery", func(t *testing.T) {
+		k1, err := crypto.GenerateKey()
+		require.NoError(t, err)
+		k2, err := crypto.GenerateKey()
+		require.NoError(t, err)
+
+		ringEncrypt, err := crypto.NewKeyRing(map[string][]byte{"k1": k1}, "k1")
+		require.NoError(t, err)
+		ringWorkerWrong, err := crypto.NewKeyRing(map[string][]byte{"k2": k2}, "k2")
+		require.NoError(t, err)
+
+		whID := uuid.New()
+		encryptedSecret, err := ringEncrypt.Encrypt([]byte("plain_test_webhook_signing_secret_32b!"), []byte(whID.String()))
+		require.NoError(t, err)
+
+		httpCalled := false
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			httpCalled = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer ts.Close()
+
+		var recordedDelivery repository.CreateWebhookDeliveryParams
+		store := &mockWorkerStore{
+			getWebhookByIDFn: func(_ context.Context, id uuid.UUID) (repository.Webhook, error) {
+				return repository.Webhook{
+					ID:       id,
+					Url:      ts.URL,
+					Secret:   encryptedSecret,
+					IsActive: true,
+				}, nil
+			},
+			createWebhookDeliveryFn: func(_ context.Context, arg repository.CreateWebhookDeliveryParams) (repository.WebhookDelivery, error) {
+				recordedDelivery = arg
+				return repository.WebhookDelivery{}, nil
+			},
+		}
+
+		processor := &RedisTaskProcessor{
+			store:          store,
+			log:            log,
+			httpClient:     ts.Client(),
+			webhookKeyRing: ringWorkerWrong,
+		}
+
+		task, err := NewSendWebhookTask(SendWebhookPayload{
+			DeliveryID: uuid.New(),
+			WebhookID:  whID,
+			TargetURL:  ts.URL,
+			EventType:  "task.created",
+			Payload:    []byte(`{"event":"test_fail"}`),
+		})
+		require.NoError(t, err)
+
+		err = processor.ProcessSendWebhook(context.Background(), task)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, asynq.SkipRetry), "decryption failure must return SkipRetry")
+		assert.False(t, httpCalled, "must NEVER send HTTP request or sign using ciphertext")
+		assert.Equal(t, "failed", recordedDelivery.Status)
+		assert.Contains(t, recordedDelivery.ResponseBody.String, "webhook secret decryption failed")
+	})
+
+	t.Run("legacy plaintext secret rejected when WEBHOOK_ALLOW_LEGACY_PLAINTEXT is false", func(t *testing.T) {
+		httpCalled := false
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			httpCalled = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer ts.Close()
+
+		var recordedDelivery repository.CreateWebhookDeliveryParams
+		store := &mockWorkerStore{
+			createWebhookDeliveryFn: func(_ context.Context, arg repository.CreateWebhookDeliveryParams) (repository.WebhookDelivery, error) {
+				recordedDelivery = arg
+				return repository.WebhookDelivery{}, nil
+			},
+		}
+
+		processor := &RedisTaskProcessor{
+			store:                       store,
+			log:                         log,
+			httpClient:                  ts.Client(),
+			webhookAllowLegacyPlaintext: false,
+		}
+
+		task, err := NewSendWebhookTask(SendWebhookPayload{
+			DeliveryID: uuid.New(),
+			WebhookID:  uuid.New(),
+			TargetURL:  ts.URL,
+			EventType:  "task.created",
+			Payload:    []byte(`{"event":"legacy_rejected"}`),
+		})
+		require.NoError(t, err)
+
+		err = processor.ProcessSendWebhook(context.Background(), task)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, asynq.SkipRetry))
+		assert.False(t, httpCalled)
+		assert.Equal(t, "failed", recordedDelivery.Status)
+		assert.Contains(t, recordedDelivery.ResponseBody.String, "WEBHOOK_ALLOW_LEGACY_PLAINTEXT")
+	})
+
+	t.Run("legacy plaintext secret allowed when WEBHOOK_ALLOW_LEGACY_PLAINTEXT is true", func(t *testing.T) {
+		httpCalled := false
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			httpCalled = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer ts.Close()
+
+		processor := &RedisTaskProcessor{
+			store:                       &mockWorkerStore{},
+			log:                         log,
+			httpClient:                  ts.Client(),
+			webhookAllowLegacyPlaintext: true,
+		}
+
+		task, err := NewSendWebhookTask(SendWebhookPayload{
+			DeliveryID: uuid.New(),
+			WebhookID:  uuid.New(),
+			TargetURL:  ts.URL,
+			EventType:  "task.created",
+			Payload:    []byte(`{"event":"legacy_allowed"}`),
+		})
+		require.NoError(t, err)
+
+		err = processor.ProcessSendWebhook(context.Background(), task)
+		require.NoError(t, err)
+		assert.True(t, httpCalled)
 	})
 }
 

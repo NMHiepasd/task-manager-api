@@ -87,20 +87,20 @@ type webhookService struct {
 	queries            repository.Querier
 	distributor        worker.TaskDistributor
 	allowLocalWebhooks bool
-	encryptionKey      []byte
+	keyRing            *crypto.KeyRing
 }
 
 // NewWebhookService creates a new WebhookService instance.
-func NewWebhookService(queries repository.Querier, distributor worker.TaskDistributor, allowLocalWebhooks bool, encryptionKey ...[]byte) WebhookService {
-	var key []byte
-	if len(encryptionKey) > 0 && len(encryptionKey[0]) == crypto.KeySize {
-		key = encryptionKey[0]
+func NewWebhookService(queries repository.Querier, distributor worker.TaskDistributor, allowLocalWebhooks bool, keyRing ...*crypto.KeyRing) WebhookService {
+	var kr *crypto.KeyRing
+	if len(keyRing) > 0 {
+		kr = keyRing[0]
 	}
 	return &webhookService{
 		queries:            queries,
 		distributor:        distributor,
 		allowLocalWebhooks: allowLocalWebhooks,
-		encryptionKey:      key,
+		keyRing:            kr,
 	}
 }
 
@@ -147,9 +147,10 @@ func (s *webhookService) CreateWebhook(ctx context.Context, userID uuid.UUID, re
 		return nil, domain.ErrInvalidWebhookSecret
 	}
 
+	webhookID := uuid.New()
 	encryptedSecret := secret
-	if len(s.encryptionKey) == crypto.KeySize {
-		enc, err := crypto.EncryptString(secret, s.encryptionKey)
+	if s.keyRing != nil {
+		enc, err := s.keyRing.Encrypt([]byte(secret), []byte(webhookID.String()))
 		if err != nil {
 			return nil, fmt.Errorf("failed to encrypt webhook secret: %w", err)
 		}
@@ -157,6 +158,7 @@ func (s *webhookService) CreateWebhook(ctx context.Context, userID uuid.UUID, re
 	}
 
 	wh, err := s.queries.CreateWebhook(ctx, repository.CreateWebhookParams{
+		ID:        pgtype.UUID{Bytes: webhookID, Valid: true},
 		UserID:    userID,
 		ProjectID: projectUUID,
 		Url:       req.URL,

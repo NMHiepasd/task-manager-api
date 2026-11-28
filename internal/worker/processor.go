@@ -48,14 +48,15 @@ type TaskStore interface {
 
 // RedisTaskProcessor implements TaskProcessor using Asynq Server.
 type RedisTaskProcessor struct {
-	server               *asynq.Server
-	mux                  *asynq.ServeMux
-	store                TaskStore
-	distributor          TaskDistributor
-	storage              storage.Client
-	log                  *slog.Logger
-	httpClient           *http.Client
-	webhookEncryptionKey []byte
+	server                      *asynq.Server
+	mux                         *asynq.ServeMux
+	store                       TaskStore
+	distributor                 TaskDistributor
+	storage                     storage.Client
+	log                         *slog.Logger
+	httpClient                  *http.Client
+	webhookKeyRing              *crypto.KeyRing
+	webhookAllowLegacyPlaintext bool
 }
 
 // NewRedisTaskProcessor initializes a new worker server with priority queues and structured logging.
@@ -101,24 +102,27 @@ func NewRedisTaskProcessor(
 		st = storageClient[0]
 	}
 
-	var encKey []byte
+	var keyRing *crypto.KeyRing
+	var allowLegacyPlaintext bool
 	if cfg != nil {
+		allowLegacyPlaintext = cfg.WebhookAllowLegacyPlaintext
 		var keyErr error
-		encKey, keyErr = cfg.GetWebhookEncryptionKey()
+		keyRing, keyErr = cfg.GetWebhookKeyRing()
 		if keyErr != nil && log != nil {
-			log.Warn("Webhook encryption key is unconfigured or invalid, worker will fallback to plaintext secrets", "error", keyErr)
+			log.Warn("Webhook encryption key ring is unconfigured or invalid", "error", keyErr)
 		}
 	}
 
 	processor := &RedisTaskProcessor{
-		server:               server,
-		mux:                  mux,
-		store:                store,
-		distributor:          distributor,
-		storage:              st,
-		log:                  log,
-		httpClient:           webhook.NewSafeHTTPClient(cfg.AllowLocalWebhooks || cfg.WebhookAllowPrivateHosts, 10*time.Second),
-		webhookEncryptionKey: encKey,
+		server:                      server,
+		mux:                         mux,
+		store:                       store,
+		distributor:                 distributor,
+		storage:                     st,
+		log:                         log,
+		httpClient:                  webhook.NewSafeHTTPClient(cfg.AllowLocalWebhooks || cfg.WebhookAllowPrivateHosts, 10*time.Second),
+		webhookKeyRing:              keyRing,
+		webhookAllowLegacyPlaintext: allowLegacyPlaintext,
 	}
 
 	// Register task handlers
@@ -284,7 +288,21 @@ func (p *RedisTaskProcessor) ProcessSendWebhook(ctx context.Context, task *asynq
 	}
 	deliveryIDStr := deliveryID.String()
 
-	secret := p.decryptSecretWithFallback(wh.Secret)
+	secret, secErr := p.resolveWebhookSecret(wh)
+	if secErr != nil {
+		p.log.Error("Failed to resolve webhook signing secret", "webhook_id", payload.WebhookID, "error", secErr)
+		_, _ = p.store.CreateWebhookDelivery(ctx, repository.CreateWebhookDeliveryParams{
+			WebhookID:           payload.WebhookID,
+			EventType:           payload.EventType,
+			Payload:             payload.Payload,
+			ResponseStatus:      pgtype.Int4{Valid: false},
+			ResponseBody:        pgtype.Text{String: fmt.Sprintf("webhook secret decryption failed: %v", secErr), Valid: true},
+			ExecutionDurationMs: pgtype.Int4{Int32: 0, Valid: true},
+			Status:              "failed",
+		})
+		return fmt.Errorf("webhook secret resolution failed: %w", asynq.SkipRetry)
+	}
+
 	tsStr := strconv.FormatInt(time.Now().Unix(), 10)
 	sig := webhook.SignV2(secret, tsStr, deliveryIDStr, payload.Payload)
 
@@ -351,17 +369,24 @@ func (p *RedisTaskProcessor) ProcessSendWebhook(ctx context.Context, task *asynq
 	return nil
 }
 
-// decryptSecretWithFallback decrypts the stored secret using AES-256-GCM.
-// If decryption fails or key is unconfigured, it falls back to returning storedSecret.
-func (p *RedisTaskProcessor) decryptSecretWithFallback(storedSecret string) string {
-	if len(p.webhookEncryptionKey) != crypto.KeySize || storedSecret == "" {
-		return storedSecret
+// resolveWebhookSecret decrypts versioned encrypted secrets ("enc:...") using the KeyRing and webhook ID AAD.
+// Unencrypted legacy secrets are rejected unless WEBHOOK_ALLOW_LEGACY_PLAINTEXT is enabled.
+func (p *RedisTaskProcessor) resolveWebhookSecret(wh repository.Webhook) (string, error) {
+	if crypto.IsEncrypted(wh.Secret) {
+		if p.webhookKeyRing == nil {
+			return "", errors.New("webhook key ring is not configured")
+		}
+		plaintext, _, err := p.webhookKeyRing.Decrypt(wh.Secret, []byte(wh.ID.String()))
+		if err != nil {
+			return "", err
+		}
+		return string(plaintext), nil
 	}
-	decrypted, err := crypto.DecryptString(storedSecret, p.webhookEncryptionKey)
-	if err == nil {
-		return decrypted
+
+	if !p.webhookAllowLegacyPlaintext {
+		return "", errors.New("plaintext webhook secrets are rejected when WEBHOOK_ALLOW_LEGACY_PLAINTEXT is false")
 	}
-	return storedSecret
+	return wh.Secret, nil
 }
 
 // ProcessDeleteStorageObject executes background deletion of an orphan object from storage.
