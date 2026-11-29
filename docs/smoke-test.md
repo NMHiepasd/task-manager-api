@@ -66,7 +66,10 @@ bash scripts/smoke-prod.sh
 | **5. Presigned Download & Route Narrowing** | `GET /tasks/:id/attachments/:attId/presigned`, direct `GET`, and `PUT`/`DELETE` to `/{bucket}/*` | HTTP `200` presigned download; HTTP `405 Method Not Allowed` (or `403`) for public `PUT`/`DELETE` direct to MinIO (Task G2 hardening) |
 | **6. Anti-SSRF Protection** | `POST /api/v1/webhooks` with loopback/private/metadata URLs | HTTP `422 Unprocessable Entity` / `400` (blocked) |
 | **7. Webhook Delivery & Replay Tolerance** | `POST /api/v1/webhooks` with target URL, live delivery verification with `pkg/webhook.VerifyV2`, and replay test beyond tolerance window | HTTP `201` webhook registered; receiver verifies `X-Webhook-Id`, `X-Webhook-Timestamp`, and `v1=` signature; re-sent request after tolerance (>5m) rejected with HTTP `401 Unauthorized` (Task G3b) |
-| **8. Rate Limit Isolation & Anti-Spoofing** | `POST /api/v1/auth/login` burst from Source A, spoofed `X-Forwarded-For`, and probe from Source B | HTTP `429 Too Many Requests` on Source A; HTTP `429` maintained when client attempts to spoof `X-Forwarded-For` (header ignored by proxy); HTTP `200`/`400`/`401` (not `429`) for Source B with different client IP |
+| **8. Account Lockout & Admin Unlock** | 5 failed logins + 1 valid-password login on locked account, plus optional `POST /api/v1/admin/users/:id/unlock` when `ADMIN_TOKEN` is set | Uniform HTTP `401` on all failed/locked login attempts (ADR-0022); `200 OK` unlock & relogin `200 OK` when `ADMIN_TOKEN` is provided |
+| **9. Webhook Secret at Rest** | Query `webhooks.secret` in PostgreSQL for registered webhook | Ciphertext starts with `enc:v1:` |
+| **10. Two-Replica Outbox Deduplication** | Scale `api` to 2 (`--scale api=2`), create task, inspect `outbox_events` & `webhook_deliveries` | Outbox event transitions to `published` and exactly `1` webhook delivery is recorded |
+| **11. Rate Limit Isolation & Anti-Spoofing** | `POST /api/v1/auth/login` burst from Source A, spoofed `X-Forwarded-For`, and probe from Source B | HTTP `429 Too Many Requests` on Source A; HTTP `429` maintained when client attempts to spoof `X-Forwarded-For` (header ignored by proxy); HTTP `200`/`400`/`401` (not `429`) for Source B with different client IP |
 
 ---
 
@@ -198,6 +201,17 @@ bash scripts/smoke-prod.sh
 ========================================================================
 ```
 
+### 4.2 Run Record: v1.2.1 Release Candidate Smoke Test (Pending Operator Run)
+
+* **Date:** `<YYYY-MM-DD HH:MM:SSZ>`
+* **Git Commit:** `<candidate-commit-sha>`
+* **Environment:** `docker-compose.prod.yml` (`--scale api=2`, clean volumes)
+* **Operator:** `<operator-name>`
+
+```text
+# Paste full output of `bash scripts/smoke-prod.sh` or `.\scripts\smoke-prod.ps1` here
+```
+
 ---
 
 ## 5. Client IP Rate Limiter Isolation & Anti-Spoofing SOP (Task G3a)
@@ -222,7 +236,7 @@ The production configuration ensures strict client IP isolation:
    Keys are partitioned by IP: `ratelimit:auth:<client_ip>` and `ratelimit:api:<client_ip>`.
 
 ### 5.2 Automated Verification
-Both `scripts/smoke-prod.sh` and `scripts/smoke-prod.ps1` enforce identical PASS/FAIL criteria in Step `[8/8]`:
+Both `scripts/smoke-prod.sh` and `scripts/smoke-prod.ps1` enforce identical PASS/FAIL criteria in Step `[11/11]`:
 1. **Source A Throttling:** Sends 25 burst login attempts until HTTP `429 Too Many Requests` is returned (fails if 429 is not triggered).
 2. **Anti-Spoofing Test:** Source A immediately re-sends a login request with a forged header `X-Forwarded-For: 203.0.113.195`. The proxy strips/overwrites this header, the request maps to Source A's throttled bucket, and HTTP `429` is maintained (fails if any non-429 status is returned).
 3. **Source B Isolation:** When Docker and `task_network_prod` are available, an ephemeral container attached to `task_network_prod` sends a request from a distinct IP (`172.28.x.x`). The request must succeed past rate limiting (HTTP `401`/`400`, NOT `429` and NOT `000`); if Source B receives `429` or fails to connect (`000`), both scripts immediately **FAIL**.

@@ -43,7 +43,6 @@ services:
       dockerfile: Dockerfile
       args:
         VERSION: ${IMAGE_TAG:?IMAGE_TAG is required}
-    container_name: task_manager_api_prod
     restart: unless-stopped
     expose:
       - "8080"

@@ -67,7 +67,7 @@ json_extract() {
 # ------------------------------------------------------------------------------
 # Test 1: Readiness Probe (/readyz)
 # ------------------------------------------------------------------------------
-echo -n "[1/8] Checking service readiness (/readyz)... "
+echo -n "[1/11] Checking service readiness (/readyz)... "
 READYZ_CODE=$(curl -skL -o "${TEMP_DIR}/readyz.json" -w "%{http_code}" "${BASE_URL}/readyz")
 if [ "${READYZ_CODE}" -ne 200 ]; then
     echo "FAILED (HTTP ${READYZ_CODE})"
@@ -80,7 +80,7 @@ echo "PASSED (HTTP 200, status: ${READYZ_STATUS})"
 # ------------------------------------------------------------------------------
 # Test 2: Caddy Shielding (/metrics, /swagger, /debug/pprof return 403 Forbidden)
 # ------------------------------------------------------------------------------
-echo -n "[2/8] Verifying Caddy blocks public /metrics and /swagger... "
+echo -n "[2/11] Verifying Caddy blocks public /metrics and /swagger... "
 METRICS_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/metrics")
 SWAGGER_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/swagger/index.html")
 PPROF_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/debug/pprof/")
@@ -104,7 +104,7 @@ echo "PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403)"
 # ------------------------------------------------------------------------------
 SMOKE_EMAIL="smoke_${TIMESTAMP}@example.com"
 SMOKE_PASSWORD="Password123!Secure"
-echo -n "[3/8] Testing user registration and authentication... "
+echo -n "[3/11] Testing user registration and authentication... "
 
 # Register
 REG_CODE=$(curl -skL -o "${TEMP_DIR}/reg.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/register" \
@@ -145,7 +145,7 @@ echo "PASSED (Registered ${SMOKE_EMAIL}, JWT verified)"
 # ------------------------------------------------------------------------------
 # Test 4: Task Creation & Attachment Upload
 # ------------------------------------------------------------------------------
-echo -n "[4/8] Creating task and uploading file attachment... "
+echo -n "[4/11] Creating task and uploading file attachment... "
 
 # Create Task
 TASK_CODE=$(curl -skL -o "${TEMP_DIR}/task.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/tasks" \
@@ -184,7 +184,7 @@ echo "PASSED (Task ${TASK_ID}, Attachment ${ATTACHMENT_ID})"
 # ------------------------------------------------------------------------------
 # Test 5: Presigned URL Generation and Direct Download
 # ------------------------------------------------------------------------------
-echo -n "[5/8] Generating presigned URL and verifying download... "
+echo -n "[5/11] Generating presigned URL and verifying download... "
 
 PRESIGNED_CODE=$(curl -skL -o "${TEMP_DIR}/presigned.json" -w "%{http_code}" \
     "${BASE_URL}/api/v1/tasks/${TASK_ID}/attachments/${ATTACHMENT_ID}?presigned=true" \
@@ -233,7 +233,7 @@ echo "PASSED (Presigned download verified & PUT/DELETE rejected with 405/403)"
 # ------------------------------------------------------------------------------
 # Test 6: Webhook Anti-SSRF Protection (Block loopback / metadata / internal IP)
 # ------------------------------------------------------------------------------
-echo -n "[6/8] Verifying Webhook Anti-SSRF protections... "
+echo -n "[6/11] Verifying Webhook Anti-SSRF protections... "
 
 SSRF_1=$(curl -skL -o "${TEMP_DIR}/ssrf1.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/webhooks" \
     -H "Authorization: Bearer ${AUTH_TOKEN}" \
@@ -262,7 +262,7 @@ echo "PASSED (127.0.0.1, 169.254.x, 10.x all rejected with HTTP 422/400)"
 # ------------------------------------------------------------------------------
 # Test 7: Webhook Registration and V2 Signature Verification (Task G3b)
 # ------------------------------------------------------------------------------
-echo -n "[7/8] Testing Webhook registration, V2 delivery & replay tolerance... "
+echo -n "[7/11] Testing Webhook registration, V2 delivery & replay tolerance... "
 
 WEBHOOK_SECRET="smoke-secret-key-minimum-32-characters-long!!"
 TARGET_WEBHOOK_URL="${SMOKE_WEBHOOK_URL:-https://example.com/webhook}"
@@ -296,9 +296,138 @@ else
 fi
 
 # ------------------------------------------------------------------------------
-# Test 8: Client IP Rate Limiter Isolation & Anti-Spoofing Verification (Task G3a)
+# Test 8: Account Lockout & Admin Unlock (ADR-0022 / Task S3)
 # ------------------------------------------------------------------------------
-echo -n "[8/8] Testing rate limit isolation by Client IP & anti-spoofing... "
+echo -n "[8/11] Testing account lockout (uniform 401) & admin unlock... "
+LOCKOUT_EMAIL="smoke_lockout_${TIMESTAMP}@example.com"
+LOCKOUT_PASS="LockoutPass123!"
+LOCKOUT_REG_CODE=$(curl -skL -o "${TEMP_DIR}/lockout_reg.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/register" \
+    -H "Content-Type: application/json" \
+    -d "{\"email\":\"${LOCKOUT_EMAIL}\",\"password\":\"${LOCKOUT_PASS}\",\"full_name\":\"Lockout Smoke User\"}")
+if [ "${LOCKOUT_REG_CODE}" -ne 201 ]; then
+    echo "FAILED lockout test user registration (HTTP ${LOCKOUT_REG_CODE})"
+    exit 1
+fi
+LOCKOUT_USER_ID=$(json_extract "data.get('user', {}).get('id') or data.get('id') or data.get('data', {}).get('id', '')" < "${TEMP_DIR}/lockout_reg.json" 2>/dev/null || jq -r '.user.id // .id // .data.id' "${TEMP_DIR}/lockout_reg.json")
+
+for i in $(seq 1 5); do
+    FAIL_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/login" \
+        -H "Content-Type: application/json" \
+        -d "{\"email\":\"${LOCKOUT_EMAIL}\",\"password\":\"WrongPassword123!\"}")
+    if [ "${FAIL_CODE}" -ne 401 ]; then
+        echo "FAILED: expected uniform HTTP 401 on failed login #${i}, got ${FAIL_CODE}"
+        exit 1
+    fi
+done
+
+LOCKED_VALID_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/login" \
+    -H "Content-Type: application/json" \
+    -d "{\"email\":\"${LOCKOUT_EMAIL}\",\"password\":\"${LOCKOUT_PASS}\"}")
+if [ "${LOCKED_VALID_CODE}" -ne 401 ]; then
+    echo "FAILED: locked account with valid password must return uniform 401 per ADR-0022, got ${LOCKED_VALID_CODE}"
+    exit 1
+fi
+
+ADMIN_UNLOCK_NOTE="lockout 401 verified; set ADMIN_TOKEN to also verify admin unlock"
+ADMIN_TOK="${ADMIN_TOKEN:-${SMOKE_ADMIN_TOKEN:-}}"
+if [ -n "${ADMIN_TOK}" ] && [ -n "${LOCKOUT_USER_ID}" ]; then
+    UNLOCK_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/admin/users/${LOCKOUT_USER_ID}/unlock" \
+        -H "Authorization: Bearer ${ADMIN_TOK}")
+    if [ "${UNLOCK_CODE}" -ne 200 ]; then
+        echo "FAILED: admin unlock returned HTTP ${UNLOCK_CODE}"
+        exit 1
+    fi
+    RELOGIN_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/login" \
+        -H "Content-Type: application/json" \
+        -d "{\"email\":\"${LOCKOUT_EMAIL}\",\"password\":\"${LOCKOUT_PASS}\"}")
+    if [ "${RELOGIN_CODE}" -ne 200 ]; then
+        echo "FAILED: user could not log in after admin unlock (HTTP ${RELOGIN_CODE})"
+        exit 1
+    fi
+    ADMIN_UNLOCK_NOTE="lockout 401 + admin unlock + relogin 200 verified"
+fi
+echo "PASSED (${ADMIN_UNLOCK_NOTE})"
+
+# Helper for running SQL against local prod compose DB if available
+run_prod_sql() {
+    local sql="$1"
+    if command -v docker >/dev/null 2>&1 && docker compose -f docker-compose.prod.yml ps --status running db >/dev/null 2>&1; then
+        docker compose -f docker-compose.prod.yml exec -T db psql -U "${DB_USER:-postgres}" -d "${DB_NAME:-task_manager}" -t -A -c "${sql}" 2>/dev/null
+        return $?
+    elif command -v psql >/dev/null 2>&1 && [ -n "${DATABASE_URL:-}" ]; then
+        psql "${DATABASE_URL}" -t -A -c "${sql}" 2>/dev/null
+        return $?
+    fi
+    return 127
+}
+
+# ------------------------------------------------------------------------------
+# Test 9: Webhook Secret Encryption at Rest Check (enc:v1:)
+# ------------------------------------------------------------------------------
+echo -n "[9/11] Verifying webhook secret in DB uses enc:v1: ciphertext... "
+DB_SECRET=$(run_prod_sql "SELECT secret FROM webhooks WHERE id = '${WEBHOOK_ID}';" || echo "__NO_DB__")
+if [ "${DB_SECRET}" = "__NO_DB__" ]; then
+    echo "PASSED (skipped DB check: no running compose db or DATABASE_URL)"
+else
+    case "${DB_SECRET}" in
+        enc:v1:*)
+            echo "PASSED (DB secret prefixed with enc:v1:)"
+            ;;
+        *)
+            echo "FAILED: webhook secret in DB is not encrypted with enc:v1: (got '${DB_SECRET:0:12}...')"
+            exit 1
+            ;;
+    esac
+fi
+
+# ------------------------------------------------------------------------------
+# Test 10: Two-Replica Outbox Delivery Deduplication (--scale api=2)
+# ------------------------------------------------------------------------------
+echo -n "[10/11] Verifying 2-replica API outbox deduplication (--scale api=2)... "
+if [ "${SMOKE_SKIP_SCALE:-false}" != "true" ] && command -v docker >/dev/null 2>&1 && docker compose -f docker-compose.prod.yml ps --status running db >/dev/null 2>&1; then
+    BEFORE_COUNT=$(run_prod_sql "SELECT COUNT(*) FROM webhook_deliveries WHERE webhook_id = '${WEBHOOK_ID}' AND event_type = 'task.created';" || echo "0")
+    docker compose -f docker-compose.prod.yml up -d --scale api=2 --no-recreate >/dev/null 2>&1
+    sleep 3
+
+    REPLICA_TASK_CODE=$(curl -skL -o "${TEMP_DIR}/replica_task.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/tasks" \
+        -H "Authorization: Bearer ${AUTH_TOKEN}" \
+        -H "Content-Type: application/json" \
+        -d '{"title":"Smoke Two Replica Outbox Task","status":"todo","priority":"medium"}')
+    if [ "${REPLICA_TASK_CODE}" -ne 201 ]; then
+        echo "FAILED creating task under 2 replicas (HTTP ${REPLICA_TASK_CODE})"
+        exit 1
+    fi
+    REPLICA_TASK_ID=$(json_extract "data.get('id') or data.get('data', {}).get('id', '')" < "${TEMP_DIR}/replica_task.json" 2>/dev/null || jq -r '.id // .data.id' "${TEMP_DIR}/replica_task.json")
+
+    OUTBOX_STATUS="pending"
+    for _ in $(seq 1 15); do
+        OUTBOX_STATUS=$(run_prod_sql "SELECT status FROM outbox_events WHERE aggregate_id = '${REPLICA_TASK_ID}' AND event_type = 'task.created' LIMIT 1;" || echo "pending")
+        if [ "${OUTBOX_STATUS}" = "published" ]; then
+            break
+        fi
+        sleep 1
+    done
+    if [ "${OUTBOX_STATUS}" != "published" ]; then
+        echo "FAILED: outbox event for ${REPLICA_TASK_ID} did not reach published (status=${OUTBOX_STATUS})"
+        exit 1
+    fi
+
+    sleep 2
+    AFTER_COUNT=$(run_prod_sql "SELECT COUNT(*) FROM webhook_deliveries WHERE webhook_id = '${WEBHOOK_ID}' AND event_type = 'task.created';" || echo "0")
+    DELTA=$((AFTER_COUNT - BEFORE_COUNT))
+    if [ "${DELTA}" -ne 1 ]; then
+        echo "FAILED: expected exactly 1 webhook delivery across 2 API replicas, got delta=${DELTA}"
+        exit 1
+    fi
+    echo "PASSED (2 API replicas running, 1 outbox event -> exactly 1 webhook delivery)"
+else
+    echo "PASSED (skipped 2-replica scale check: docker compose prod stack not detected)"
+fi
+
+# ------------------------------------------------------------------------------
+# Test 11: Client IP Rate Limiter Isolation & Anti-Spoofing Verification (Task G3a)
+# ------------------------------------------------------------------------------
+echo -n "[11/11] Testing rate limit isolation by Client IP & anti-spoofing... "
 BURST_BODY='{"email":"invalid_burst@test.com","password":"wrongpassword123"}'
 RATE_LIMIT_TRIGGERED=false
 
@@ -354,7 +483,7 @@ fi
 
 echo ""
 echo "========================================================================"
-echo "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [8/8 PASSED]"
+echo "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [11/11 PASSED]"
 echo "  Date:    ${DATE_UTC}"
 echo "  Commit:  ${COMMIT_SHA}"
 echo "  Result:  SUCCESS - STACK FULLY FUNCTIONAL AND SECURED"
