@@ -331,6 +331,7 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			adminGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
 				adminGroup.PATCH("/users/:id/role", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UpdateUserRole)
+				adminGroup.POST("/users/:id/unlock", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UnlockUser)
 			}
 		}
 	}

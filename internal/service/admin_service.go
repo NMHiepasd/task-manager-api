@@ -28,6 +28,7 @@ type AdminUserResponse struct {
 // AdminService defines administrative operations on users and system security.
 type AdminService interface {
 	UpdateUserRole(ctx context.Context, actorID, targetUserID uuid.UUID, role string) (*AdminUserResponse, error)
+	UnlockUser(ctx context.Context, actorID, targetUserID uuid.UUID) (*AdminUserResponse, error)
 }
 
 type adminService struct {
@@ -93,5 +94,36 @@ func (s *adminService) UpdateUserRole(ctx context.Context, _ uuid.UUID, targetUs
 		FullName:  updated.FullName,
 		Role:      updated.Role,
 		UpdatedAt: updated.UpdatedAt.Time,
+	}, nil
+}
+
+func (s *adminService) UnlockUser(ctx context.Context, _ uuid.UUID, targetUserID uuid.UUID) (*AdminUserResponse, error) {
+	var unlocked repository.User
+	err := s.store.WithTx(ctx, func(q repository.Querier) error {
+		user, err := q.GetUserByIDForUpdate(ctx, targetUserID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrUserNotFound
+			}
+			return err
+		}
+
+		if err := q.ResetFailedLogin(ctx, targetUserID); err != nil {
+			return err
+		}
+
+		unlocked = user
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &AdminUserResponse{
+		ID:        unlocked.ID,
+		Email:     unlocked.Email,
+		FullName:  unlocked.FullName,
+		Role:      unlocked.Role,
+		UpdatedAt: time.Now().UTC(),
 	}, nil
 }

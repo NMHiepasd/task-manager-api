@@ -69,3 +69,44 @@ func (h *AdminHandler) UpdateUserRole(c *gin.Context) {
 
 	c.JSON(http.StatusOK, resp)
 }
+
+// UnlockUser unlocks a locked user account by resetting failed login attempts and locked_until.
+// @Summary      Unlock user account
+// @Description  Reset failed login counter and clear lockout timestamp for a user account (admin only).
+// @Tags         admin
+// @Produce      json
+// @Produce      application/problem+json
+// @Security     BearerAuth
+// @Param        id   path      string  true  "Target User ID (UUID)"
+// @Success      200  {object}  service.AdminUserResponse
+// @Failure      400  {object}  ProblemDetails
+// @Failure      401  {object}  ProblemDetails
+// @Failure      403  {object}  ProblemDetails
+// @Failure      404  {object}  ProblemDetails
+// @Router       /api/v1/admin/users/{id}/unlock [post]
+func (h *AdminHandler) UnlockUser(c *gin.Context) {
+	actorID, err := middleware.GetAuthUserID(c)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	targetUserID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		_ = c.Error(domain.ValidationErrors{
+			Message: "invalid user id",
+			Params: []domain.InvalidParam{
+				{Name: "id", Reason: "must be a valid UUID"},
+			},
+		})
+		return
+	}
+
+	resp, err := h.adminService.UnlockUser(c.Request.Context(), actorID, targetUserID)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}

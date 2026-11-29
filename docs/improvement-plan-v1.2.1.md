@@ -208,8 +208,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `queries/users.sql`, `internal/service/admin_service.go`, handler, router, test.
 
-- [ ] `POST /api/v1/admin/users/:id/unlock`: admin reset bộ đếm và `locked_until`
-- [ ] Test: user bị khóa, admin mở khóa, đăng nhập lại được; user thường gọi nhận 403
+- [x] `POST /api/v1/admin/users/:id/unlock`: admin reset bộ đếm và `locked_until`
+- [x] Test: user bị khóa, admin mở khóa, đăng nhập lại được; user thường gọi nhận 403
 
 **Xong khi:** test xanh.
 

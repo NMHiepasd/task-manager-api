@@ -20,6 +20,7 @@ type mockAdminQuerier struct {
 	listActiveAdminIDsForUpdateFn func(ctx context.Context) ([]uuid.UUID, error)
 	updateUserRoleFn              func(ctx context.Context, arg repository.UpdateUserRoleParams) (repository.User, error)
 	revokeAllUserRefreshTokensFn  func(ctx context.Context, userID uuid.UUID) error
+	resetFailedLoginFn            func(ctx context.Context, id uuid.UUID) error
 }
 
 func (m *mockAdminQuerier) GetUserByIDForUpdate(ctx context.Context, id uuid.UUID) (repository.User, error) {
@@ -46,6 +47,13 @@ func (m *mockAdminQuerier) UpdateUserRole(ctx context.Context, arg repository.Up
 func (m *mockAdminQuerier) RevokeAllUserRefreshTokens(ctx context.Context, userID uuid.UUID) error {
 	if m.revokeAllUserRefreshTokensFn != nil {
 		return m.revokeAllUserRefreshTokensFn(ctx, userID)
+	}
+	return nil
+}
+
+func (m *mockAdminQuerier) ResetFailedLogin(ctx context.Context, id uuid.UUID) error {
+	if m.resetFailedLoginFn != nil {
+		return m.resetFailedLoginFn(ctx, id)
 	}
 	return nil
 }
@@ -215,4 +223,46 @@ func TestAdminService_UpdateUserRole_SameRole_Idempotent(t *testing.T) {
 	assert.Equal(t, domain.RoleAuditor, resp.Role)
 	assert.False(t, updateCalled)
 	assert.False(t, tokensRevoked)
+}
+
+func TestAdminService_UnlockUser_NotFound(t *testing.T) {
+	q := &mockAdminQuerier{
+		mockQuerier: &mockQuerier{},
+		getUserByIDForUpdateFn: func(context.Context, uuid.UUID) (repository.User, error) {
+			return repository.User{}, pgx.ErrNoRows
+		},
+	}
+	svc := NewAdminService(&mockAdminStore{mockAdminQuerier: q})
+
+	_, err := svc.UnlockUser(context.Background(), uuid.New(), uuid.New())
+	require.ErrorIs(t, err, ErrUserNotFound)
+}
+
+func TestAdminService_UnlockUser_ResetsFailedLogin(t *testing.T) {
+	targetID := uuid.New()
+	resetCalled := false
+	q := &mockAdminQuerier{
+		mockQuerier: &mockQuerier{},
+		getUserByIDForUpdateFn: func(context.Context, uuid.UUID) (repository.User, error) {
+			return repository.User{
+				ID:                  targetID,
+				Email:               "locked@example.com",
+				FullName:            "Locked User",
+				Role:                domain.RoleUser,
+				FailedLoginAttempts: 5,
+			}, nil
+		},
+		resetFailedLoginFn: func(_ context.Context, id uuid.UUID) error {
+			assert.Equal(t, targetID, id)
+			resetCalled = true
+			return nil
+		},
+	}
+	svc := NewAdminService(&mockAdminStore{mockAdminQuerier: q})
+
+	resp, err := svc.UnlockUser(context.Background(), uuid.New(), targetID)
+	require.NoError(t, err)
+	assert.True(t, resetCalled)
+	assert.Equal(t, targetID, resp.ID)
+	assert.Equal(t, "locked@example.com", resp.Email)
 }

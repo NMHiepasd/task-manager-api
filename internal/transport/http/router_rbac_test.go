@@ -24,6 +24,7 @@ import (
 
 type stubAdminService struct {
 	updateUserRoleFn func(ctx context.Context, actorID, targetUserID uuid.UUID, role string) (*service.AdminUserResponse, error)
+	unlockUserFn     func(ctx context.Context, actorID, targetUserID uuid.UUID) (*service.AdminUserResponse, error)
 }
 
 func (s *stubAdminService) UpdateUserRole(ctx context.Context, actorID, targetUserID uuid.UUID, role string) (*service.AdminUserResponse, error) {
@@ -35,6 +36,19 @@ func (s *stubAdminService) UpdateUserRole(ctx context.Context, actorID, targetUs
 		Email:     "target@example.com",
 		FullName:  "Target User",
 		Role:      role,
+		UpdatedAt: time.Now().UTC(),
+	}, nil
+}
+
+func (s *stubAdminService) UnlockUser(ctx context.Context, actorID, targetUserID uuid.UUID) (*service.AdminUserResponse, error) {
+	if s.unlockUserFn != nil {
+		return s.unlockUserFn(ctx, actorID, targetUserID)
+	}
+	return &service.AdminUserResponse{
+		ID:        targetUserID,
+		Email:     "target@example.com",
+		FullName:  "Target User",
+		Role:      domain.RoleUser,
 		UpdatedAt: time.Now().UTC(),
 	}, nil
 }
@@ -137,6 +151,17 @@ func TestRouter_RoleEndpointMatrix(t *testing.T) {
 			method: http.MethodPatch,
 			path:   "/api/v1/admin/users/" + targetUserID.String() + "/role",
 			body:   `{"role":"auditor"}`,
+			expectedStatus: map[string]int{
+				"":                 http.StatusUnauthorized,
+				domain.RoleUser:    http.StatusForbidden,
+				domain.RoleAuditor: http.StatusForbidden,
+				domain.RoleAdmin:   http.StatusOK,
+			},
+		},
+		{
+			name:   "POST /api/v1/admin/users/:id/unlock",
+			method: http.MethodPost,
+			path:   "/api/v1/admin/users/" + targetUserID.String() + "/unlock",
 			expectedStatus: map[string]int{
 				"":                 http.StatusUnauthorized,
 				domain.RoleUser:    http.StatusForbidden,
