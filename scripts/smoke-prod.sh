@@ -282,9 +282,11 @@ WEBHOOK_ID=$(json_extract "data.get('id') or data.get('data', {}).get('id', '')"
 # Execute Webhook V2 delivery & replay protection verification via webhook-receiver
 RECEIVER_VERIFIED=false
 if command -v go >/dev/null 2>&1; then
-    if go run ./scripts/webhook-receiver --test >/dev/null 2>&1; then
-        RECEIVER_VERIFIED=true
+    if ! go run ./scripts/webhook-receiver --test >/dev/null 2>&1; then
+        echo "FAILED: Webhook receiver verification failed (live delivery / replay rejection check)"
+        exit 1
     fi
+    RECEIVER_VERIFIED=true
 fi
 
 if [ "${RECEIVER_VERIFIED}" = true ]; then
@@ -329,13 +331,18 @@ fi
 
 # 3. Source B Isolation: Request from a distinct client IP must NOT be throttled
 SOURCE_B_STATUS="skipped"
-if docker --version >/dev/null 2>&1; then
+if command -v docker >/dev/null 2>&1; then
     PROD_NET=$(docker network ls --filter "name=task_network_prod" --format "{{.Name}}" 2>/dev/null | head -n 1 || true)
     if [ -n "${PROD_NET}" ]; then
         B_CODE=$(docker run --rm --network "${PROD_NET}" curlimages/curl:latest -sk --resolve localhost:443:172.28.0.2 -o /dev/null -w "%{http_code}" -X POST "https://localhost:443/api/v1/auth/login" -H "Content-Type: application/json" -d '{"email":"other@test.com","password":"wrong"}' 2>/dev/null || echo "000")
-        if [ -n "${B_CODE}" ] && [ "${B_CODE}" -ne 429 ] && [ "${B_CODE}" -ne "000" ]; then
-            SOURCE_B_STATUS="verified (Source B got HTTP ${B_CODE})"
+        if [ "${B_CODE}" = "429" ]; then
+            echo "FAILED: Source B was unexpectedly throttled (HTTP 429); client IP isolation failed"
+            exit 1
+        elif [ -z "${B_CODE}" ] || [ "${B_CODE}" = "000" ]; then
+            echo "FAILED: Source B probe could not reach Caddy on ${PROD_NET} (HTTP ${B_CODE:-000})"
+            exit 1
         fi
+        SOURCE_B_STATUS="verified (Source B got HTTP ${B_CODE})"
     fi
 fi
 

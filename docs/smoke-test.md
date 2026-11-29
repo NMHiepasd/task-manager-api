@@ -222,10 +222,10 @@ The production configuration ensures strict client IP isolation:
    Keys are partitioned by IP: `ratelimit:auth:<client_ip>` and `ratelimit:api:<client_ip>`.
 
 ### 5.2 Automated Verification
-`scripts/smoke-prod.sh` and `scripts/smoke-prod.ps1` automatically perform this verification in Step `[8/8]`:
-1. **Source A Throttling:** Sends 25 burst login attempts until HTTP `429 Too Many Requests` is returned.
-2. **Anti-Spoofing Test:** Source A immediately re-sends a login request with a forged header `X-Forwarded-For: 203.0.113.195`. The proxy strips/overwrites this header, the request maps to Source A's throttled bucket, and HTTP `429` is maintained (passing test).
-3. **Source B Isolation:** When Docker is available, an ephemeral container attached to `task_network_prod` sends a request from a distinct IP (`172.28.x.x`). The request is accepted (HTTP `401`/`400`, NOT `429`), confirming independent rate limit buckets per IP.
+Both `scripts/smoke-prod.sh` and `scripts/smoke-prod.ps1` enforce identical PASS/FAIL criteria in Step `[8/8]`:
+1. **Source A Throttling:** Sends 25 burst login attempts until HTTP `429 Too Many Requests` is returned (fails if 429 is not triggered).
+2. **Anti-Spoofing Test:** Source A immediately re-sends a login request with a forged header `X-Forwarded-For: 203.0.113.195`. The proxy strips/overwrites this header, the request maps to Source A's throttled bucket, and HTTP `429` is maintained (fails if any non-429 status is returned).
+3. **Source B Isolation:** When Docker and `task_network_prod` are available, an ephemeral container attached to `task_network_prod` sends a request from a distinct IP (`172.28.x.x`). The request must succeed past rate limiting (HTTP `401`/`400`, NOT `429` and NOT `000`); if Source B receives `429` or fails to connect (`000`), both scripts immediately **FAIL**.
 
 ### 5.3 Manual Two-Machine Verification Procedure
 If running the smoke test against a remote host or in an environment without Docker container spawning capability:
@@ -274,7 +274,7 @@ A reference receiver implementation is provided in `scripts/webhook-receiver/mai
 - Calls `pkg/webhook.VerifyV2(secret, ts, id, body, sig, time.Now(), 5*time.Minute)`:
   - Constant-time HMAC comparison prevents timing side-channels.
   - Replay protection rejects requests older or newer than the 5-minute tolerance window.
-- Test mode verification:
+- Test mode verification (enforced identically by Step `[7/8]` of both `scripts/smoke-prod.sh` and `scripts/smoke-prod.ps1` — any non-zero exit fails the smoke suite):
   ```bash
   go run ./scripts/webhook-receiver --test
   ```

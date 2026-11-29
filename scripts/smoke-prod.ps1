@@ -295,9 +295,12 @@ try {
         $prodNet = docker network ls --filter "name=task_network_prod" --format "{{.Name}}" 2>$null | Select-Object -First 1
         if ($prodNet) {
             $bCode = & docker run --rm --network $prodNet curlimages/curl:latest -sk --resolve localhost:443:172.28.0.2 -o /dev/null -w "%{http_code}" -X POST "https://localhost:443/api/v1/auth/login" -H "Content-Type: application/json" -d '{\"email\":\"other@test.com\",\"password\":\"wrong\"}' 2>$null
-            if ($bCode -and $bCode -ne "429" -and $bCode -ne "000") {
-                $sourceBStatus = "verified (Source B got HTTP $bCode)"
+            if ($bCode -eq "429") {
+                throw "Source B was unexpectedly throttled (HTTP 429); client IP isolation failed"
+            } elseif (-not $bCode -or $bCode -eq "000") {
+                throw "Source B probe could not reach Caddy on $prodNet (HTTP $bCode)"
             }
+            $sourceBStatus = "verified (Source B got HTTP $bCode)"
         }
     }
 

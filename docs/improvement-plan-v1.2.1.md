@@ -267,8 +267,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `scripts/smoke-prod.sh`, `docs/smoke-test.md`.
 
-- [ ] Bước 7 và 8 của bản Bash tự xác minh: giao webhook thật qua `scripts/webhook-receiver`, replay bị từ chối, nguồn B không bị 429
-- [ ] Hai script dùng cùng tiêu chí PASS/FAIL
+- [x] Bước 7 và 8 của bản Bash tự xác minh: giao webhook thật qua `scripts/webhook-receiver`, replay bị từ chối, nguồn B không bị 429
+- [x] Hai script dùng cùng tiêu chí PASS/FAIL
 
 **Xong khi:** người dùng chạy được cả hai và ra kết quả tương đương.
 
