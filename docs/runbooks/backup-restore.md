@@ -75,3 +75,54 @@ Verify the SHA-256 checksum before restoring:
    ```bash
    docker compose -f docker-compose.prod.yml start api
    ```
+
+---
+
+## 4. MinIO Attachment Backup (`scripts/backup-minio.sh`)
+
+> [!IMPORTANT]
+> **Consistency Requirement:** Always take the PostgreSQL dump (`scripts/backup-db.sh`) and the MinIO bucket snapshot (`scripts/backup-minio.sh`) **as close together in time as possible** (ideally back-to-back in the same backup job). If they drift significantly, restored DB `attachments` rows may reference objects that do not exist in the MinIO snapshot, or vice versa.
+
+`scripts/backup-minio.sh` uses `mc mirror` to copy the attachment bucket into a timestamped snapshot directory (`<bucket>_backup_<UTC>`) and prunes older snapshots beyond `BACKUP_RETENTION_COUNT`.
+
+### Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `BACKUP_DIR` | `./backups/minio` | Destination directory for MinIO snapshots |
+| `BACKUP_RETENTION_COUNT` | `7` | Number of newest snapshots to retain |
+| `S3_ENDPOINT` | `minio:9000` | MinIO endpoint (`host:port`) |
+| `S3_BUCKET_NAME` | `task-attachments` | Attachment bucket name |
+| `S3_ACCESS_KEY` | `task_s3_admin` | MinIO access key |
+| `S3_SECRET_KEY` | *(required)* | MinIO secret key (never printed to logs) |
+| `S3_USE_SSL` | `false` | Set `true` for HTTPS endpoints |
+| `DOCKER_NETWORK` | *(auto-detected)* | Docker network for `mc` container when `mc` is not installed locally |
+
+### Usage Examples
+
+Dry run:
+
+```bash
+./scripts/backup-minio.sh --dry-run
+```
+
+Run from host against production stack (Linux / macOS):
+
+```bash
+S3_SECRET_KEY="<secret>" ./scripts/backup-minio.sh
+```
+
+Run from Windows PowerShell (via Git Bash):
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" -c "S3_SECRET_KEY='<secret>' ./scripts/backup-minio.sh"
+```
+
+### Restoring MinIO Attachments
+
+Mirror a snapshot back into the target bucket:
+
+```bash
+mc alias set prod http://minio:9000 "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
+mc mirror --overwrite ./backups/minio/task-attachments_backup_YYYYMMDD_HHMMSSZ "prod/${S3_BUCKET_NAME}"
+```

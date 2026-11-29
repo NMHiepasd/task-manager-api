@@ -86,9 +86,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `scripts/backup-minio.sh`, `docker-compose.prod.yml` (service công cụ nếu cần), `docs/runbooks/backup-restore.md`.
 
-- [ ] Dùng `mc mirror` (hoặc snapshot volume) sao lưu bucket attachment ra thư mục backup, có retention
-- [ ] Ghi rõ trong runbook: dump DB và bản sao MinIO phải lấy gần cùng thời điểm
-- [ ] `shellcheck` sạch
+- [x] Dùng `mc mirror` (hoặc snapshot volume) sao lưu bucket attachment ra thư mục backup, có retention
+- [x] Ghi rõ trong runbook: dump DB và bản sao MinIO phải lấy gần cùng thời điểm
+- [x] `shellcheck` sạch
 
 **Xong khi:** script chạy được trên stack prod (người dùng xác nhận).
 
