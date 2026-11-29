@@ -97,6 +97,7 @@ func (d *RedisTaskDistributor) DistributeSendWebhook(ctx context.Context, payloa
 	defaultOpts := []asynq.Option{
 		asynq.MaxRetry(maxRetry),
 		asynq.Timeout(15 * time.Second),
+		asynq.Retention(6 * time.Hour),
 	}
 	allOpts := append(defaultOpts, opts...)
 

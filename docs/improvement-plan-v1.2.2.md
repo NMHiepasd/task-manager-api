@@ -63,9 +63,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/worker/distributor.go`, test integration, `docs/adr/0020-transactional-outbox-pattern.md`, `docs/webhooks.md`.
 
-- [ ] Thêm `asynq.Retention(6h)` cho task webhook để `TaskID` còn chặn trùng sau khi task hoàn thành
-- [ ] Test integration (Redis thật): enqueue cùng ID sau khi task hoàn thành trả `ErrTaskIDConflict`
-- [ ] Sửa ADR-0020 và docs: giao at-least-once với `X-Webhook-Id` ổn định, bỏ mọi chỗ ghi exactly once
+- [x] Thêm `asynq.Retention(6h)` cho task webhook để `TaskID` còn chặn trùng sau khi task hoàn thành
+- [x] Test integration (Redis thật): enqueue cùng ID sau khi task hoàn thành trả `ErrTaskIDConflict`
+- [x] Sửa ADR-0020 và docs: giao at-least-once với `X-Webhook-Id` ổn định, bỏ mọi chỗ ghi exactly once
 
 **Xong khi:** test xanh, tài liệu thống nhất.
 
