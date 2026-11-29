@@ -317,6 +317,18 @@ func (m *mockQuerierWithHooks) UpdateUser(context.Context, repository.UpdateUser
 	return repository.User{}, nil
 }
 
+func (m *mockQuerierWithHooks) GetUserByIDForUpdate(context.Context, uuid.UUID) (repository.User, error) {
+	return repository.User{}, nil
+}
+
+func (m *mockQuerierWithHooks) ListActiveAdminIDsForUpdate(context.Context) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (m *mockQuerierWithHooks) UpdateUserRole(context.Context, repository.UpdateUserRoleParams) (repository.User, error) {
+	return repository.User{}, nil
+}
+
 func (m *mockQuerierWithHooks) AddProjectMember(context.Context, repository.AddProjectMemberParams) (repository.ProjectMember, error) {
 	return repository.ProjectMember{}, nil
 }

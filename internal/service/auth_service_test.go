@@ -175,6 +175,18 @@ func (m *mockQuerier) UpdateUser(context.Context, repository.UpdateUserParams) (
 	return repository.User{}, nil
 }
 
+func (m *mockQuerier) GetUserByIDForUpdate(ctx context.Context, id uuid.UUID) (repository.User, error) {
+	return m.GetUserByID(ctx, id)
+}
+
+func (m *mockQuerier) ListActiveAdminIDsForUpdate(context.Context) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (m *mockQuerier) UpdateUserRole(context.Context, repository.UpdateUserRoleParams) (repository.User, error) {
+	return repository.User{}, nil
+}
+
 func (m *mockQuerier) CreateIdempotencyKey(context.Context, repository.CreateIdempotencyKeyParams) error {
 	return nil
 }

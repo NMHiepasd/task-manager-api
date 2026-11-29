@@ -8,6 +8,8 @@ var (
 	ErrEmailAlreadyExists         = domain.ErrEmailAlreadyExists
 	ErrInvalidCredentials         = domain.ErrInvalidCredentials
 	ErrUserNotFound               = domain.ErrUserNotFound
+	ErrInvalidRole                = domain.ErrInvalidRole
+	ErrLastAdmin                  = domain.ErrLastAdmin
 	ErrInvalidToken               = domain.ErrInvalidToken
 	ErrTokenExpired               = domain.ErrTokenExpired
 	ErrTokenRevoked               = domain.ErrTokenRevoked

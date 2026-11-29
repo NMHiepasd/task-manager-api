@@ -269,6 +269,18 @@ func (m *mockIdempotencyQuerier) UpdateUser(context.Context, repository.UpdateUs
 	return repository.User{}, nil
 }
 
+func (m *mockIdempotencyQuerier) GetUserByIDForUpdate(context.Context, uuid.UUID) (repository.User, error) {
+	return repository.User{}, nil
+}
+
+func (m *mockIdempotencyQuerier) ListActiveAdminIDsForUpdate(context.Context) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (m *mockIdempotencyQuerier) UpdateUserRole(context.Context, repository.UpdateUserRoleParams) (repository.User, error) {
+	return repository.User{}, nil
+}
+
 func (m *mockIdempotencyQuerier) AddProjectMember(context.Context, repository.AddProjectMemberParams) (repository.ProjectMember, error) {
 	return repository.ProjectMember{}, nil
 }
