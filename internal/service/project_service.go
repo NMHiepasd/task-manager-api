@@ -585,62 +585,45 @@ func (s *projectService) UpdateMemberRole(ctx context.Context, currentUserID uui
 		return nil, ErrInvalidProjectRole
 	}
 
-	// Verify member exists
-	_, err = s.repo.GetProjectMember(ctx, repository.GetProjectMemberParams{
-		ProjectID: projectID,
-		UserID:    targetUserID,
-	})
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrProjectMemberNotFound
-		}
-		return nil, fmt.Errorf("failed to verify project member: %w", err)
+	store, ok := s.repo.(repository.Store)
+	if !ok {
+		return nil, fmt.Errorf("project service requires repository.Store for transactional member updates")
 	}
 
 	var updated repository.ProjectMember
-	if store, ok := s.repo.(repository.Store); ok {
-		err = store.WithTx(ctx, func(q repository.Querier) error {
-			var txErr error
-			updated, txErr = q.UpdateProjectMemberRole(ctx, repository.UpdateProjectMemberRoleParams{
-				ProjectID: projectID,
-				UserID:    targetUserID,
-				Role:      role,
-			})
-			if txErr != nil {
-				return fmt.Errorf("failed to update member role: %w", txErr)
+	err = store.WithTx(ctx, func(q repository.Querier) error {
+		if _, err := q.GetProjectMember(ctx, repository.GetProjectMemberParams{
+			ProjectID: projectID,
+			UserID:    targetUserID,
+		}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrProjectMemberNotFound
 			}
-
-			if role == "viewer" {
-				if err := q.DeactivateProjectWebhooksByUser(ctx, repository.DeactivateProjectWebhooksByUserParams{
-					ProjectID: pgtype.UUID{Bytes: projectID, Valid: true},
-					UserID:    targetUserID,
-				}); err != nil {
-					return fmt.Errorf("failed to deactivate project webhooks: %w", err)
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
+			return fmt.Errorf("failed to verify project member: %w", err)
 		}
-	} else {
-		updated, err = s.repo.UpdateProjectMemberRole(ctx, repository.UpdateProjectMemberRoleParams{
+
+		var txErr error
+		updated, txErr = q.UpdateProjectMemberRole(ctx, repository.UpdateProjectMemberRoleParams{
 			ProjectID: projectID,
 			UserID:    targetUserID,
 			Role:      role,
 		})
-		if err != nil {
-			return nil, fmt.Errorf("failed to update member role: %w", err)
+		if txErr != nil {
+			return fmt.Errorf("failed to update member role: %w", txErr)
 		}
 
 		if role == "viewer" {
-			if err := s.repo.DeactivateProjectWebhooksByUser(ctx, repository.DeactivateProjectWebhooksByUserParams{
+			if err := q.DeactivateProjectWebhooksByUser(ctx, repository.DeactivateProjectWebhooksByUserParams{
 				ProjectID: pgtype.UUID{Bytes: projectID, Valid: true},
 				UserID:    targetUserID,
 			}); err != nil {
-				return nil, fmt.Errorf("failed to deactivate project webhooks: %w", err)
+				return fmt.Errorf("failed to deactivate project webhooks: %w", err)
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	// Get target user info
@@ -684,66 +667,46 @@ func (s *projectService) RemoveMember(ctx context.Context, currentUserID uuid.UU
 		return ErrInsufficientProjectRole
 	}
 
-	// Verify target is actually a member
-	_, err = s.repo.GetProjectMember(ctx, repository.GetProjectMemberParams{
-		ProjectID: projectID,
-		UserID:    targetUserID,
-	})
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrProjectMemberNotFound
-		}
-		return fmt.Errorf("failed to verify member: %w", err)
+	store, ok := s.repo.(repository.Store)
+	if !ok {
+		return fmt.Errorf("project service requires repository.Store for transactional member removal")
 	}
 
-	if store, ok := s.repo.(repository.Store); ok {
-		err = store.WithTx(ctx, func(q repository.Querier) error {
-			if err := q.DeleteProjectMember(ctx, repository.DeleteProjectMemberParams{
-				ProjectID: projectID,
-				UserID:    targetUserID,
-			}); err != nil {
-				return fmt.Errorf("failed to remove project member: %w", err)
+	err = store.WithTx(ctx, func(q repository.Querier) error {
+		if _, err := q.GetProjectMember(ctx, repository.GetProjectMemberParams{
+			ProjectID: projectID,
+			UserID:    targetUserID,
+		}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrProjectMemberNotFound
 			}
-
-			if err := q.DeactivateProjectWebhooksByUser(ctx, repository.DeactivateProjectWebhooksByUserParams{
-				ProjectID: pgtype.UUID{Bytes: projectID, Valid: true},
-				UserID:    targetUserID,
-			}); err != nil {
-				return fmt.Errorf("failed to deactivate project webhooks: %w", err)
-			}
-
-			if err := q.UnassignTasksByProjectAndUser(ctx, repository.UnassignTasksByProjectAndUserParams{
-				ProjectID:  pgtype.UUID{Bytes: projectID, Valid: true},
-				AssigneeID: pgtype.UUID{Bytes: targetUserID, Valid: true},
-			}); err != nil {
-				return fmt.Errorf("failed to unassign project tasks: %w", err)
-			}
-			return nil
-		})
-		if err != nil {
-			return err
+			return fmt.Errorf("failed to verify member: %w", err)
 		}
-	} else {
-		if err := s.repo.DeleteProjectMember(ctx, repository.DeleteProjectMemberParams{
+
+		if err := q.DeleteProjectMember(ctx, repository.DeleteProjectMemberParams{
 			ProjectID: projectID,
 			UserID:    targetUserID,
 		}); err != nil {
 			return fmt.Errorf("failed to remove project member: %w", err)
 		}
 
-		if err := s.repo.DeactivateProjectWebhooksByUser(ctx, repository.DeactivateProjectWebhooksByUserParams{
+		if err := q.DeactivateProjectWebhooksByUser(ctx, repository.DeactivateProjectWebhooksByUserParams{
 			ProjectID: pgtype.UUID{Bytes: projectID, Valid: true},
 			UserID:    targetUserID,
 		}); err != nil {
 			return fmt.Errorf("failed to deactivate project webhooks: %w", err)
 		}
 
-		if err := s.repo.UnassignTasksByProjectAndUser(ctx, repository.UnassignTasksByProjectAndUserParams{
+		if err := q.UnassignTasksByProjectAndUser(ctx, repository.UnassignTasksByProjectAndUserParams{
 			ProjectID:  pgtype.UUID{Bytes: projectID, Valid: true},
 			AssigneeID: pgtype.UUID{Bytes: targetUserID, Valid: true},
 		}); err != nil {
 			return fmt.Errorf("failed to unassign project tasks: %w", err)
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 
 	_ = s.cache.Delete(ctx, fmt.Sprintf("project:%s:%s", targetUserID, projectID))

@@ -626,11 +626,13 @@ func TestProjectService_MemberCollaboration(t *testing.T) {
 			},
 		}
 
-		svc := NewProjectService(mock, nil)
+		store := newFakeStore(mock)
+		svc := NewProjectService(store, nil)
 		updated, err := svc.UpdateMemberRole(context.Background(), ownerID, projectID, targetUserID, UpdateProjectMemberRoleInput{Role: "viewer"})
 		require.NoError(t, err)
 		require.Equal(t, "viewer", updated.Role)
 		require.True(t, deactivated, "webhooks should be deactivated when demoted to viewer")
+		require.Equal(t, 1, store.committed)
 	})
 
 	t.Run("UpdateMemberRole_PromoteToEditor_DoesNotDeactivateWebhooks", func(t *testing.T) {
@@ -660,11 +662,13 @@ func TestProjectService_MemberCollaboration(t *testing.T) {
 			},
 		}
 
-		svc := NewProjectService(mock, nil)
+		store := newFakeStore(mock)
+		svc := NewProjectService(store, nil)
 		updated, err := svc.UpdateMemberRole(context.Background(), ownerID, projectID, targetUserID, UpdateProjectMemberRoleInput{Role: "editor"})
 		require.NoError(t, err)
 		require.Equal(t, "editor", updated.Role)
 		require.False(t, deactivated, "webhooks should not be deactivated when role is editor")
+		require.Equal(t, 1, store.committed)
 	})
 
 	t.Run("UpdateMemberRole_CannotModifyOwner", func(t *testing.T) {
@@ -708,12 +712,14 @@ func TestProjectService_MemberCollaboration(t *testing.T) {
 			},
 		}
 
-		svc := NewProjectService(mock, nil)
+		store := newFakeStore(mock)
+		svc := NewProjectService(store, nil)
 		err := svc.RemoveMember(context.Background(), ownerID, projectID, targetUserID)
 		require.NoError(t, err)
 		require.True(t, deleted)
 		require.True(t, deactivated, "webhooks should be deactivated when member is removed")
 		require.True(t, unassigned, "tasks assigned to removed member must be unassigned")
+		require.Equal(t, 1, store.committed)
 	})
 
 	t.Run("RemoveMember_MemberLeaves_Success", func(t *testing.T) {
@@ -745,13 +751,15 @@ func TestProjectService_MemberCollaboration(t *testing.T) {
 			},
 		}
 
-		svc := NewProjectService(mock, nil)
+		store := newFakeStore(mock)
+		svc := NewProjectService(store, nil)
 		// targetUserID removing itself (leaving)
 		err := svc.RemoveMember(context.Background(), targetUserID, projectID, targetUserID)
 		require.NoError(t, err)
 		require.True(t, deleted)
 		require.True(t, deactivated, "webhooks should be deactivated when member leaves project")
 		require.True(t, unassigned, "tasks assigned to departing member must be unassigned")
+		require.Equal(t, 1, store.committed)
 	})
 
 	t.Run("RemoveMember_CannotRemoveOwner", func(t *testing.T) {
@@ -764,6 +772,52 @@ func TestProjectService_MemberCollaboration(t *testing.T) {
 		svc := NewProjectService(mock, nil)
 		err := svc.RemoveMember(context.Background(), ownerID, projectID, ownerID)
 		require.ErrorIs(t, err, ErrCannotRemoveProjectOwner)
+	})
+
+	t.Run("UpdateMemberRole_WithTx_MemberNotFound_RollsBack", func(t *testing.T) {
+		updateCalled := false
+		store := newFakeStore(&mockProjectQuerier{
+			getProjectByIDFn: func(_ context.Context, _ uuid.UUID) (repository.Project, error) {
+				return project, nil
+			},
+			getProjectMemberFn: func(_ context.Context, _ repository.GetProjectMemberParams) (repository.ProjectMember, error) {
+				return repository.ProjectMember{}, pgx.ErrNoRows
+			},
+			updateProjectMemberRoleFn: func(_ context.Context, _ repository.UpdateProjectMemberRoleParams) (repository.ProjectMember, error) {
+				updateCalled = true
+				return repository.ProjectMember{}, nil
+			},
+		})
+
+		svc := NewProjectService(store, nil)
+		_, err := svc.UpdateMemberRole(context.Background(), ownerID, projectID, targetUserID, UpdateProjectMemberRoleInput{Role: "viewer"})
+		require.ErrorIs(t, err, ErrProjectMemberNotFound)
+		require.False(t, updateCalled)
+		require.Equal(t, 1, store.rolledBack)
+		require.Equal(t, 0, store.committed)
+	})
+
+	t.Run("RemoveMember_WithTx_MemberNotFound_RollsBack", func(t *testing.T) {
+		deleteCalled := false
+		store := newFakeStore(&mockProjectQuerier{
+			getProjectByIDFn: func(_ context.Context, _ uuid.UUID) (repository.Project, error) {
+				return project, nil
+			},
+			getProjectMemberFn: func(_ context.Context, _ repository.GetProjectMemberParams) (repository.ProjectMember, error) {
+				return repository.ProjectMember{}, pgx.ErrNoRows
+			},
+			deleteProjectMemberFn: func(_ context.Context, _ repository.DeleteProjectMemberParams) error {
+				deleteCalled = true
+				return nil
+			},
+		})
+
+		svc := NewProjectService(store, nil)
+		err := svc.RemoveMember(context.Background(), ownerID, projectID, targetUserID)
+		require.ErrorIs(t, err, ErrProjectMemberNotFound)
+		require.False(t, deleteCalled)
+		require.Equal(t, 1, store.rolledBack)
+		require.Equal(t, 0, store.committed)
 	})
 
 	t.Run("RemoveMember_WithTx_Success_InvalidatesCache", func(t *testing.T) {

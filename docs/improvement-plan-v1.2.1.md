@@ -248,9 +248,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/service/project_service.go`, `internal/service/testutil_store_test.go` (fake Store), test.
 
-- [ ] Tạo fake `repository.Store` trong test để chạy được `WithTx` trên mock
-- [ ] `RemoveMember` và `UpdateMemberRole`: đưa bước kiểm tra membership vào trong transaction; bỏ nhánh `else` không dùng transaction
-- [ ] Test rollback vẫn xanh
+- [x] Tạo fake `repository.Store` trong test để chạy được `WithTx` trên mock
+- [x] `RemoveMember` và `UpdateMemberRole`: đưa bước kiểm tra membership vào trong transaction; bỏ nhánh `else` không dùng transaction
+- [x] Test rollback vẫn xanh
 
 **Xong khi:** không còn nhánh `s.repo.(repository.Store)` có `else` trong hai hàm trên.
 
