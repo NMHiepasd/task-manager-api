@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"task-manager-api/internal/config"
 	"task-manager-api/internal/domain"
 	"task-manager-api/internal/service"
@@ -17,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -381,4 +383,60 @@ func TestRouter_AdminUpdateUserRole_ErrorMapping(t *testing.T) {
 		assert.Equal(t, targetID, resp.ID)
 		assert.Equal(t, domain.RoleAuditor, resp.Role)
 	})
+}
+
+func TestRouter_AllAdminRoutesRequireExpectedPermissions(t *testing.T) {
+	handler, tokenMaker := setupRBACMatrixRouter(t, &stubAdminService{})
+	engine, ok := handler.(*gin.Engine)
+	require.True(t, ok, "expected *gin.Engine from NewRouter")
+
+	var adminRoutes []gin.RouteInfo
+	for _, r := range engine.Routes() {
+		if strings.HasPrefix(r.Path, "/api/v1/admin") {
+			adminRoutes = append(adminRoutes, r)
+		}
+	}
+	require.Len(t, adminRoutes, 3, "expected exactly 3 /api/v1/admin routes")
+
+	for _, route := range adminRoutes {
+		reqPath := strings.ReplaceAll(route.Path, ":id", uuid.New().String())
+
+		// 1. Unauthenticated -> 401
+		unauthReq := httptest.NewRequest(route.Method, reqPath, nil)
+		unauthRec := httptest.NewRecorder()
+		engine.ServeHTTP(unauthRec, unauthReq)
+		assert.Equal(t, http.StatusUnauthorized, unauthRec.Code, "route %s %s must require auth", route.Method, route.Path)
+
+		// 2. Standard user -> 403
+		userTok, _, err := tokenMaker.CreateAccessToken(uuid.New(), "user@example.com", domain.RoleUser, time.Minute)
+		require.NoError(t, err)
+		userReq := httptest.NewRequest(route.Method, reqPath, nil)
+		userReq.Header.Set("Authorization", "Bearer "+userTok)
+		userRec := httptest.NewRecorder()
+		engine.ServeHTTP(userRec, userReq)
+		assert.Equal(t, http.StatusForbidden, userRec.Code, "route %s %s must forbid user role", route.Method, route.Path)
+
+		// 3. Auditor -> 200 on audit read, 403 on all other /admin routes
+		auditorTok, _, err := tokenMaker.CreateAccessToken(uuid.New(), "auditor@example.com", domain.RoleAuditor, time.Minute)
+		require.NoError(t, err)
+		auditorReq := httptest.NewRequest(route.Method, reqPath, nil)
+		auditorReq.Header.Set("Authorization", "Bearer "+auditorTok)
+		auditorRec := httptest.NewRecorder()
+		engine.ServeHTTP(auditorRec, auditorReq)
+		if route.Method == http.MethodGet && route.Path == "/api/v1/admin/audit/events" {
+			assert.Equal(t, http.StatusOK, auditorRec.Code, "auditor must be able to read audit events")
+		} else {
+			assert.Equal(t, http.StatusForbidden, auditorRec.Code, "auditor must be forbidden from %s %s", route.Method, route.Path)
+		}
+
+		// 4. Admin -> must not be rejected with 401 or 403
+		adminTok, _, err := tokenMaker.CreateAccessToken(uuid.New(), "admin@example.com", domain.RoleAdmin, time.Minute)
+		require.NoError(t, err)
+		adminReq := httptest.NewRequest(route.Method, reqPath, nil)
+		adminReq.Header.Set("Authorization", "Bearer "+adminTok)
+		adminRec := httptest.NewRecorder()
+		engine.ServeHTTP(adminRec, adminReq)
+		assert.NotEqual(t, http.StatusUnauthorized, adminRec.Code, "admin must pass auth on %s %s", route.Method, route.Path)
+		assert.NotEqual(t, http.StatusForbidden, adminRec.Code, "admin must pass RBAC on %s %s", route.Method, route.Path)
+	}
 }

@@ -238,6 +238,19 @@ definitions:
       reason:
         type: string
     type: object
+  task-manager-api_internal_service.AdminUserResponse:
+    properties:
+      email:
+        type: string
+      full_name:
+        type: string
+      id:
+        type: string
+      role:
+        type: string
+      updated_at:
+        type: string
+    type: object
   task-manager-api_internal_service.AttachmentResponse:
     properties:
       content_type:
@@ -253,6 +266,23 @@ definitions:
       task_id:
         type: string
       user_id:
+        type: string
+    type: object
+  task-manager-api_internal_service.AuditEventResponse:
+    properties:
+      action:
+        type: string
+      actor_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      metadata:
+        items:
+          type: integer
+        type: array
+      target_id:
         type: string
     type: object
   task-manager-api_internal_service.CommentResponse:
@@ -283,6 +313,17 @@ definitions:
       secret:
         type: string
       url:
+        type: string
+    type: object
+  task-manager-api_internal_service.PaginatedAuditEventsResponse:
+    properties:
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/task-manager-api_internal_service.AuditEventResponse'
+        type: array
+      next_cursor:
         type: string
     type: object
   task-manager-api_internal_service.PaginatedCommentsResponse:
@@ -440,6 +481,13 @@ definitions:
       user:
         $ref: '#/definitions/task-manager-api_internal_service.UserResponse'
     type: object
+  task-manager-api_internal_service.UpdateUserRoleRequest:
+    properties:
+      role:
+        type: string
+    required:
+    - role
+    type: object
   task-manager-api_internal_service.UpdateWebhookRequest:
     properties:
       events:
@@ -522,6 +570,146 @@ info:
   title: Task Manager REST API
   version: 1.0.0
 paths:
+  /api/v1/admin/audit/events:
+    get:
+      description: Retrieve keyset-paginated audit logs for administrative actions
+        (accessible to admin and auditor).
+      parameters:
+      - description: Opaque keyset pagination cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 20, max 100)
+        in: query
+        name: limit
+        type: integer
+      - description: Filter by audit action
+        in: query
+        name: action
+        type: string
+      - description: Filter by actor user UUID
+        in: query
+        name: actor_id
+        type: string
+      - description: Filter by target user UUID
+        in: query
+        name: target_id
+        type: string
+      produces:
+      - application/json
+      - application/problem+json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/task-manager-api_internal_service.PaginatedAuditEventsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: List audit log events
+      tags:
+      - admin
+  /api/v1/admin/users/{id}/role:
+    patch:
+      consumes:
+      - application/json
+      description: Change a user's global role (admin, auditor, user). Protects the
+        last remaining admin and revokes all refresh tokens on change.
+      parameters:
+      - description: Target User ID (UUID)
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/task-manager-api_internal_service.UpdateUserRoleRequest'
+      produces:
+      - application/json
+      - application/problem+json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/task-manager-api_internal_service.AdminUserResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Update user system role
+      tags:
+      - admin
+  /api/v1/admin/users/{id}/unlock:
+    post:
+      description: Reset failed login counter and clear lockout timestamp for a user
+        account (admin only).
+      parameters:
+      - description: Target User ID (UUID)
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      - application/problem+json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/task-manager-api_internal_service.AdminUserResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Unlock user account
+      tags:
+      - admin
   /api/v1/auth/login:
     post:
       consumes:

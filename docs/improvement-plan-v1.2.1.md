@@ -228,8 +228,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/transport/http/router_test.go`, swagger, README, ADR-0021.
 
-- [ ] Test router xác nhận mọi route `/admin` yêu cầu đúng quyền
-- [ ] Swagger cho endpoint admin; README có bảng role
+- [x] Test router xác nhận mọi route `/admin` yêu cầu đúng quyền
+- [x] Swagger cho endpoint admin; README có bảng role
 
 **Xong khi:** mô tả trong README khớp hành vi thật.
 

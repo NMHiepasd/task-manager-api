@@ -456,6 +456,18 @@ The Task Manager REST API implements a strict, centralized access control engine
 
 ### Permission Matrix Summary
 
+#### System Roles (`users.role`, [ADR-0021](docs/adr/0021-account-lockout-and-advanced-rbac.md) & [ADR-0023](docs/adr/0023-admin-auditor-scope.md))
+
+> Initial `admin` accounts are provisioned exclusively via CLI (`go run ./cmd/tools/create-admin --email <email>`), never via public registration APIs. Changing a user's role revokes all active refresh tokens, and the last remaining `admin` cannot be demoted (`409 Conflict`).
+
+| System Role | Admin Role/Unlock (`PATCH /admin/users/:id/role`, `POST /admin/users/:id/unlock`) | Audit Logs (`GET /admin/audit/events`) | System Metrics (`GET /system/metrics`) | Webhooks Read (`GET /webhooks*`) | Webhooks Write (`POST/PATCH/DELETE /webhooks*`) | Tasks / Projects / Tags |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`admin`** | ✅ | ✅ | ✅ | Own / Member | Own / Member | Own / Member *(no cross-user bypass)* |
+| **`auditor`** | ❌ `403` | ✅ | ✅ | ✅ *(Read-only)* | ❌ `403` | ❌ `403` |
+| **`user`** | ❌ `403` | ❌ `403` | ❌ `403` | Own / Member | Own / Member | Own / Member |
+
+#### Project Roles (`project_members.role`, [ADR-0018](docs/adr/0018-task-access-policy.md))
+
 | Project Role / Actor | View Task / Comments / Files | Create Task / Comments / Upload | Edit Task Details | Delete Task | Moderate / Delete Other's Comments & Files |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Project Owner** | ✅ | ✅ | ✅ | ✅ | ✅ |

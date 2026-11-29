@@ -223,52 +223,52 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			}
 		}
 
-		// Project endpoints (protected: admin and standard users only)
+		// Project endpoints (protected: projects:read / projects:write)
 		if deps.ProjectService != nil && deps.TokenMaker != nil {
 			projectHandler := handler.NewProjectHandler(deps.ProjectService)
 			projectGroup := v1.Group("/projects")
-			projectGroup.Use(middleware.AuthMiddleware(deps.TokenMaker), middleware.RequireAnyRole(domain.RoleAdmin, domain.RoleUser))
+			projectGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
-				projectGroup.POST("", projectHandler.Create)
-				projectGroup.GET("", projectHandler.List)
-				projectGroup.GET("/:id", projectHandler.GetByID)
-				projectGroup.PUT("/:id", projectHandler.Update)
-				projectGroup.PATCH("/:id", projectHandler.Update)
-				projectGroup.DELETE("/:id", projectHandler.Delete)
-				projectGroup.POST("/:id/members", projectHandler.AddMember)
-				projectGroup.GET("/:id/members", projectHandler.ListMembers)
-				projectGroup.PATCH("/:id/members/:userId", projectHandler.UpdateMemberRole)
-				projectGroup.DELETE("/:id/members/:userId", projectHandler.RemoveMember)
+				projectGroup.POST("", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.Create)
+				projectGroup.GET("", middleware.RequirePermission(domain.PermissionProjectsRead), projectHandler.List)
+				projectGroup.GET("/:id", middleware.RequirePermission(domain.PermissionProjectsRead), projectHandler.GetByID)
+				projectGroup.PUT("/:id", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.Update)
+				projectGroup.PATCH("/:id", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.Update)
+				projectGroup.DELETE("/:id", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.Delete)
+				projectGroup.POST("/:id/members", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.AddMember)
+				projectGroup.GET("/:id/members", middleware.RequirePermission(domain.PermissionProjectsRead), projectHandler.ListMembers)
+				projectGroup.PATCH("/:id/members/:userId", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.UpdateMemberRole)
+				projectGroup.DELETE("/:id/members/:userId", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.RemoveMember)
 				if deps.TaskService != nil {
 					taskHandler := handler.NewTaskHandler(deps.TaskService)
-					projectGroup.GET("/:id/tasks", taskHandler.ListProjectTasks)
+					projectGroup.GET("/:id/tasks", middleware.RequirePermission(domain.PermissionTasksRead), taskHandler.ListProjectTasks)
 				}
 			}
 		}
 
-		// Task endpoints (protected: admin and standard users only)
+		// Task endpoints (protected: tasks:read / tasks:write)
 		if deps.TaskService != nil && deps.TokenMaker != nil {
 			taskHandler := handler.NewTaskHandler(deps.TaskService)
 			taskGroup := v1.Group("/tasks")
-			taskGroup.Use(middleware.AuthMiddleware(deps.TokenMaker), middleware.RequireAnyRole(domain.RoleAdmin, domain.RoleUser))
+			taskGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
 				if deps.DBPool != nil {
-					taskGroup.POST("", middleware.Idempotency(repository.New(deps.DBPool)), taskHandler.Create)
+					taskGroup.POST("", middleware.RequirePermission(domain.PermissionTasksWrite), middleware.Idempotency(repository.New(deps.DBPool)), taskHandler.Create)
 				} else {
-					taskGroup.POST("", taskHandler.Create)
+					taskGroup.POST("", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.Create)
 				}
-				taskGroup.GET("", taskHandler.List)
-				taskGroup.GET("/:id", taskHandler.GetByID)
-				taskGroup.PUT("/:id", taskHandler.Update)
-				taskGroup.PATCH("/:id", taskHandler.Update)
-				taskGroup.DELETE("/:id", taskHandler.Delete)
-				taskGroup.PUT("/:id/tags", taskHandler.SetTags)
+				taskGroup.GET("", middleware.RequirePermission(domain.PermissionTasksRead), taskHandler.List)
+				taskGroup.GET("/:id", middleware.RequirePermission(domain.PermissionTasksRead), taskHandler.GetByID)
+				taskGroup.PUT("/:id", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.Update)
+				taskGroup.PATCH("/:id", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.Update)
+				taskGroup.DELETE("/:id", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.Delete)
+				taskGroup.PUT("/:id/tags", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.SetTags)
 				if deps.CommentService != nil {
 					commentHandler := handler.NewCommentHandler(deps.CommentService)
-					taskGroup.POST("/:id/comments", commentHandler.Create)
-					taskGroup.GET("/:id/comments", commentHandler.List)
-					taskGroup.PATCH("/:id/comments/:commentId", commentHandler.Update)
-					taskGroup.DELETE("/:id/comments/:commentId", commentHandler.Delete)
+					taskGroup.POST("/:id/comments", middleware.RequirePermission(domain.PermissionTasksWrite), commentHandler.Create)
+					taskGroup.GET("/:id/comments", middleware.RequirePermission(domain.PermissionTasksRead), commentHandler.List)
+					taskGroup.PATCH("/:id/comments/:commentId", middleware.RequirePermission(domain.PermissionTasksWrite), commentHandler.Update)
+					taskGroup.DELETE("/:id/comments/:commentId", middleware.RequirePermission(domain.PermissionTasksWrite), commentHandler.Delete)
 				}
 				if deps.AttachmentService != nil {
 					presignEnabled := true
@@ -276,23 +276,23 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 						presignEnabled = deps.Config.AttachmentPresignEnabled
 					}
 					attachmentHandler := handler.NewAttachmentHandler(deps.AttachmentService, presignEnabled)
-					taskGroup.POST("/:id/attachments", attachmentHandler.Upload)
-					taskGroup.GET("/:id/attachments", attachmentHandler.List)
-					taskGroup.GET("/:id/attachments/:attachmentId", attachmentHandler.Download)
-					taskGroup.DELETE("/:id/attachments/:attachmentId", attachmentHandler.Delete)
+					taskGroup.POST("/:id/attachments", middleware.RequirePermission(domain.PermissionTasksWrite), attachmentHandler.Upload)
+					taskGroup.GET("/:id/attachments", middleware.RequirePermission(domain.PermissionTasksRead), attachmentHandler.List)
+					taskGroup.GET("/:id/attachments/:attachmentId", middleware.RequirePermission(domain.PermissionTasksRead), attachmentHandler.Download)
+					taskGroup.DELETE("/:id/attachments/:attachmentId", middleware.RequirePermission(domain.PermissionTasksWrite), attachmentHandler.Delete)
 				}
 			}
 		}
 
-		// Tag endpoints (protected: admin and standard users only)
+		// Tag endpoints (protected: tasks:read / tasks:write)
 		if deps.TagService != nil && deps.TokenMaker != nil {
 			tagHandler := handler.NewTagHandler(deps.TagService)
 			tagGroup := v1.Group("/tags")
-			tagGroup.Use(middleware.AuthMiddleware(deps.TokenMaker), middleware.RequireAnyRole(domain.RoleAdmin, domain.RoleUser))
+			tagGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
-				tagGroup.POST("", tagHandler.Create)
-				tagGroup.GET("", tagHandler.List)
-				tagGroup.DELETE("/:id", tagHandler.Delete)
+				tagGroup.POST("", middleware.RequirePermission(domain.PermissionTasksWrite), tagHandler.Create)
+				tagGroup.GET("", middleware.RequirePermission(domain.PermissionTasksRead), tagHandler.List)
+				tagGroup.DELETE("/:id", middleware.RequirePermission(domain.PermissionTasksWrite), tagHandler.Delete)
 			}
 		}
 
