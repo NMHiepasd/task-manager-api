@@ -75,10 +75,10 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `scripts/backup-db.sh`, `docs/runbooks/backup-restore.md`.
 
-- [ ] `pg_dump -Fc`, tên file có timestamp, sinh checksum SHA-256, giữ N bản gần nhất (`BACKUP_RETENTION_COUNT`), thoát mã lỗi khác 0 khi thất bại
-- [ ] Hỗ trợ chạy trực tiếp qua mạng (`DB_HOST`, `DB_PORT`, `PGPASSWORD`/`.pgpass`) để service `backup` ở W4 không cần mount Docker socket (có thể giữ mode `docker exec` khi chạy thủ công từ host)
-- [ ] Cờ `--dry-run`, đọc cấu hình từ env, không in mật khẩu ra log
-- [ ] Qua `shellcheck` không cảnh báo
+- [x] `pg_dump -Fc`, tên file có timestamp, sinh checksum SHA-256, giữ N bản gần nhất (`BACKUP_RETENTION_COUNT`), thoát mã lỗi khác 0 khi thất bại
+- [x] Hỗ trợ chạy trực tiếp qua mạng (`DB_HOST`, `DB_PORT`, `PGPASSWORD`/`.pgpass`) để service `backup` ở W4 không cần mount Docker socket (có thể giữ mode `docker exec` khi chạy thủ công từ host)
+- [x] Cờ `--dry-run`, đọc cấu hình từ env, không in mật khẩu ra log
+- [x] Qua `shellcheck` không cảnh báo
 
 **Xong khi:** người dùng chạy script và có file dump cùng checksum.
 

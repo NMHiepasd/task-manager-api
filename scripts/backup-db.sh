@@ -1,19 +1,150 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
-# Configuration
+# Configuration from environment
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
+BACKUP_RETENTION_COUNT="${BACKUP_RETENTION_COUNT:-7}"
 CONTAINER_NAME="${CONTAINER_NAME:-task_manager_db}"
+DB_HOST="${DB_HOST:-}"
+DB_PORT="${DB_PORT:-5432}"
 DB_USER="${DB_USER:-postgres}"
 DB_NAME="${DB_NAME:-task_manager}"
-TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
-BACKUP_FILE="${BACKUP_DIR}/${DB_NAME}_backup_${TIMESTAMP}.dump"
+DRY_RUN=false
+
+usage() {
+    cat <<EOF
+Usage: $(basename "$0") [--dry-run] [-h|--help]
+
+Create a PostgreSQL custom-format (-Fc) backup with SHA-256 checksum and retention pruning.
+
+Modes:
+  - Network mode (when DB_HOST is set): runs pg_dump directly against DB_HOST:DB_PORT.
+    Uses PGPASSWORD, DB_PASSWORD, or ~/.pgpass without logging credentials.
+  - Docker exec mode (when DB_HOST is empty): runs pg_dump inside CONTAINER_NAME.
+
+Environment variables:
+  BACKUP_DIR              Destination directory (default: ./backups)
+  BACKUP_RETENTION_COUNT  Number of newest backups to keep (default: 7)
+  DB_HOST                 PostgreSQL host (enables direct network mode)
+  DB_PORT                 PostgreSQL port (default: 5432)
+  DB_USER                 PostgreSQL user (default: postgres)
+  DB_NAME                 PostgreSQL database (default: task_manager)
+  DB_PASSWORD             Password used if PGPASSWORD is unset (never logged)
+  CONTAINER_NAME          Docker container name when DB_HOST is empty (default: task_manager_db)
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dry-run)
+            DRY_RUN=true
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Error: unknown argument '$1'" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+if ! [[ "$BACKUP_RETENTION_COUNT" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: BACKUP_RETENTION_COUNT must be a positive integer (got '$BACKUP_RETENTION_COUNT')" >&2
+    exit 1
+fi
+
+TIMESTAMP="$(date -u +"%Y%m%d_%H%M%SZ")"
+BACKUP_BASENAME="${DB_NAME}_backup_${TIMESTAMP}.dump"
+BACKUP_FILE="${BACKUP_DIR}/${BACKUP_BASENAME}"
+TEMP_FILE="${BACKUP_FILE}.tmp"
+CHECKSUM_FILE="${BACKUP_FILE}.sha256"
+
+cleanup() {
+    if [[ -f "$TEMP_FILE" ]]; then
+        rm -f "$TEMP_FILE"
+    fi
+}
+trap cleanup EXIT
+
+compute_sha256() {
+    local target_dir="$1"
+    local target_name="$2"
+    local out_file="$3"
+
+    if command -v sha256sum >/dev/null 2>&1; then
+        (cd "$target_dir" && sha256sum "$target_name") > "$out_file"
+    elif command -v shasum >/dev/null 2>&1; then
+        (cd "$target_dir" && shasum -a 256 "$target_name") > "$out_file"
+    else
+        echo "Error: neither sha256sum nor shasum is available" >&2
+        return 1
+    fi
+}
+
+if [[ -n "$DB_HOST" ]]; then
+    MODE_DESC="network (${DB_HOST}:${DB_PORT})"
+else
+    MODE_DESC="docker exec (${CONTAINER_NAME})"
+fi
+
+if [[ "$DRY_RUN" == "true" ]]; then
+    echo "[DRY-RUN] Mode:       ${MODE_DESC}"
+    echo "[DRY-RUN] Database:   ${DB_NAME} (user: ${DB_USER})"
+    echo "[DRY-RUN] Dump file:  ${BACKUP_FILE}"
+    echo "[DRY-RUN] Checksum:   ${CHECKSUM_FILE}"
+    echo "[DRY-RUN] Retention:  keep newest ${BACKUP_RETENTION_COUNT} backup(s) in ${BACKUP_DIR}"
+    exit 0
+fi
 
 mkdir -p "$BACKUP_DIR"
 
-echo "==> Creating database backup for '${DB_NAME}'..."
-docker exec -i "$CONTAINER_NAME" pg_dump -U "$DB_USER" -Fc -d "$DB_NAME" > "$BACKUP_FILE"
+echo "==> Creating database backup for '${DB_NAME}' via ${MODE_DESC}..."
+if [[ -n "$DB_HOST" ]]; then
+    if ! command -v pg_dump >/dev/null 2>&1; then
+        echo "Error: pg_dump not found in PATH for network mode" >&2
+        exit 1
+    fi
+    if [[ -z "${PGPASSWORD:-}" && -n "${DB_PASSWORD:-}" ]]; then
+        export PGPASSWORD="$DB_PASSWORD"
+    fi
+    pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -Fc -d "$DB_NAME" > "$TEMP_FILE"
+else
+    if ! command -v docker >/dev/null 2>&1; then
+        echo "Error: docker not found in PATH for container mode" >&2
+        exit 1
+    fi
+    docker exec -i "$CONTAINER_NAME" pg_dump -U "$DB_USER" -Fc -d "$DB_NAME" > "$TEMP_FILE"
+fi
 
-FILE_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+if [[ ! -s "$TEMP_FILE" ]]; then
+    echo "Error: backup file is empty; aborting" >&2
+    exit 1
+fi
+
+mv "$TEMP_FILE" "$BACKUP_FILE"
+compute_sha256 "$BACKUP_DIR" "$BACKUP_BASENAME" "$CHECKSUM_FILE"
+
+FILE_SIZE="$(du -h "$BACKUP_FILE" | cut -f1)"
 echo "==> Backup completed successfully!"
-echo "    File: $BACKUP_FILE ($FILE_SIZE)"
+echo "    File:     ${BACKUP_FILE} (${FILE_SIZE})"
+echo "    Checksum: ${CHECKSUM_FILE}"
+
+# Prune backups older than the newest BACKUP_RETENTION_COUNT
+count=0
+pruned=0
+while IFS= read -r existing_file; do
+    count=$((count + 1))
+    if (( count > BACKUP_RETENTION_COUNT )); then
+        rm -f "$existing_file" "${existing_file}.sha256"
+        pruned=$((pruned + 1))
+    fi
+done < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "${DB_NAME}_backup_*.dump" | sort -r)
+
+if (( pruned > 0 )); then
+    echo "    Pruned:   ${pruned} old backup(s) (retention: ${BACKUP_RETENTION_COUNT})"
+fi
