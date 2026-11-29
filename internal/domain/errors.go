@@ -18,6 +18,8 @@ var (
 	ErrEmailAlreadyExists         = fmt.Errorf("%w: email is already registered", ErrConflict)
 	ErrInvalidCredentials         = fmt.Errorf("%w: invalid email or password", ErrUnauthorized)
 	ErrUserNotFound               = fmt.Errorf("%w: user not found", ErrNotFound)
+	ErrInvalidRole                = fmt.Errorf("%w: invalid system role; allowed: user, admin, auditor", ErrValidation)
+	ErrLastAdmin                  = fmt.Errorf("%w: cannot demote the last remaining admin", ErrConflict)
 	ErrInvalidToken               = fmt.Errorf("%w: token is invalid", ErrUnauthorized)
 	ErrTokenExpired               = fmt.Errorf("%w: token has expired", ErrUnauthorized)
 	ErrTokenRevoked               = fmt.Errorf("%w: token has been revoked", ErrUnauthorized)

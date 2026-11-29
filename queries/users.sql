@@ -73,3 +73,22 @@ SET failed_login_attempts = 0,
     updated_at = CURRENT_TIMESTAMP
 WHERE id = $1;
 
+-- name: GetUserByIDForUpdate :one
+SELECT * FROM users
+WHERE id = $1 AND deleted_at IS NULL
+LIMIT 1
+FOR UPDATE;
+
+-- name: ListActiveAdminIDsForUpdate :many
+SELECT id FROM users
+WHERE role = 'admin' AND deleted_at IS NULL
+FOR UPDATE;
+
+-- name: UpdateUserRole :one
+UPDATE users
+SET role = $2,
+    version = version + 1,
+    updated_at = CURRENT_TIMESTAMP
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING *;
+

@@ -9,7 +9,6 @@ const (
 
 // System permission capabilities.
 const (
-	PermissionUsersRead      = "users:read"
 	PermissionUsersManage    = "users:manage"
 	PermissionAuditRead      = "audit:read"
 	PermissionSystemMetrics  = "system:metrics"
@@ -24,7 +23,6 @@ const (
 // RolePermissions defines the capabilities matrix mapped from system roles.
 var RolePermissions = map[string]map[string]bool{
 	RoleAdmin: {
-		PermissionUsersRead:      true,
 		PermissionUsersManage:    true,
 		PermissionAuditRead:      true,
 		PermissionSystemMetrics:  true,
@@ -36,7 +34,6 @@ var RolePermissions = map[string]map[string]bool{
 		PermissionProjectsWrite:  true,
 	},
 	RoleAuditor: {
-		PermissionUsersRead:     true,
 		PermissionAuditRead:     true,
 		PermissionSystemMetrics: true,
 		PermissionWebhooksRead:  true,
