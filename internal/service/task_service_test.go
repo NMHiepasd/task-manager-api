@@ -148,7 +148,7 @@ func TestTaskService_CreateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.CreateTask(context.Background(), userID, CreateTaskInput{
 			ProjectID: &projectID,
 			Title:     "Build Auth",
@@ -178,7 +178,7 @@ func TestTaskService_CreateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.CreateTask(context.Background(), userID, CreateTaskInput{
 			ProjectID: &projectID,
 			Title:     "Task",
@@ -194,7 +194,7 @@ func TestTaskService_CreateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.CreateTask(context.Background(), userID, CreateTaskInput{
 			ProjectID:  &projectID,
 			AssigneeID: &nonExistentAssignee,
@@ -220,7 +220,7 @@ func TestTaskService_CreateTask(t *testing.T) {
 			return repository.ProjectMember{}, pgx.ErrNoRows
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.CreateTask(context.Background(), userID, CreateTaskInput{
 			ProjectID:  &projectID,
 			AssigneeID: &externalUser,
@@ -261,7 +261,7 @@ func TestTaskService_CreateTask(t *testing.T) {
 			return repository.ProjectMember{ProjectID: arg.ProjectID, UserID: arg.UserID, Role: "member"}, nil
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.CreateTask(context.Background(), userID, CreateTaskInput{
 			ProjectID:  &projectID,
 			AssigneeID: &memberUser,
@@ -291,7 +291,7 @@ func TestTaskService_GetTaskByID(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.GetTaskByID(context.Background(), userID, taskID)
 		require.NoError(t, err)
 		require.NotNil(t, res)
@@ -309,7 +309,7 @@ func TestTaskService_GetTaskByID(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.GetTaskByID(context.Background(), userID, taskID)
 		require.ErrorIs(t, err, ErrTaskNotFound)
 	})
@@ -340,7 +340,7 @@ func TestTaskService_GetTaskByID(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.GetTaskByID(context.Background(), removedCreatorID, tID)
 		require.ErrorIs(t, err, ErrTaskNotFound)
 	})
@@ -379,7 +379,7 @@ func TestTaskService_GetTaskByID(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.GetTaskByID(context.Background(), viewerID, tID)
 		require.NoError(t, err)
 		require.NotNil(t, res)
@@ -409,7 +409,7 @@ func TestTaskService_GetTaskByID(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.GetTaskByID(context.Background(), ownerID, tID)
 		require.ErrorIs(t, err, ErrTaskNotFound)
 	})
@@ -431,7 +431,7 @@ func TestTaskService_UpdateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.UpdateTask(context.Background(), userID, taskID, UpdateTaskInput{
 			Title:   "Concurrent edit",
 			Version: 1, // Client has version 1
@@ -465,7 +465,7 @@ func TestTaskService_UpdateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.UpdateTask(context.Background(), userID, taskID, UpdateTaskInput{
 			Title:   "Updated Task",
 			Status:  "completed",
@@ -490,7 +490,7 @@ func TestTaskService_UpdateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.UpdateTask(context.Background(), userID, taskID, UpdateTaskInput{
 			AssigneeID: &nonExistentAssignee,
 			Version:    1,
@@ -525,7 +525,7 @@ func TestTaskService_UpdateTask(t *testing.T) {
 			return repository.ProjectMember{}, pgx.ErrNoRows
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.UpdateTask(context.Background(), userID, taskID, UpdateTaskInput{
 			AssigneeID: &externalUser,
 			Version:    1,
@@ -573,7 +573,7 @@ func TestTaskService_UpdateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.UpdateTask(context.Background(), editorID, tID, UpdateTaskInput{
 			Title:   "Editor Updated Title",
 			Version: 1,
@@ -610,7 +610,7 @@ func TestTaskService_UpdateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.UpdateTask(context.Background(), viewerID, tID, UpdateTaskInput{
 			Title:   "Hacked Title",
 			Version: 1,
@@ -642,7 +642,7 @@ func TestTaskService_UpdateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.UpdateTask(context.Background(), removedCreatorID, tID, UpdateTaskInput{
 			Title:   "Hacked Title",
 			Version: 1,
@@ -667,7 +667,7 @@ func TestTaskService_UpdateTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.UpdateTask(context.Background(), assigneeID, tID, UpdateTaskInput{
 			Title:   "Assignee Overriding Title",
 			Version: 1,
@@ -694,7 +694,7 @@ func TestTaskService_DeleteTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		err := svc.DeleteTask(context.Background(), userID, taskID)
 		require.NoError(t, err)
 		require.True(t, deleted)
@@ -702,7 +702,7 @@ func TestTaskService_DeleteTask(t *testing.T) {
 
 	t.Run("NotFound", func(t *testing.T) {
 		mock := &mockTaskQuerier{}
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		err := svc.DeleteTask(context.Background(), userID, taskID)
 		require.ErrorIs(t, err, ErrTaskNotFound)
 	})
@@ -740,7 +740,7 @@ func TestTaskService_DeleteTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		err := svc.DeleteTask(context.Background(), editorID, tID)
 		require.NoError(t, err)
 		require.True(t, deleted)
@@ -772,7 +772,7 @@ func TestTaskService_DeleteTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		err := svc.DeleteTask(context.Background(), viewerID, tID)
 		require.ErrorIs(t, err, ErrInsufficientProjectRole)
 	})
@@ -800,7 +800,7 @@ func TestTaskService_DeleteTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		err := svc.DeleteTask(context.Background(), removedCreatorID, tID)
 		require.ErrorIs(t, err, ErrTaskNotFound)
 	})
@@ -821,7 +821,7 @@ func TestTaskService_DeleteTask(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		err := svc.DeleteTask(context.Background(), assigneeID, tID)
 		require.ErrorIs(t, err, ErrInsufficientProjectRole)
 	})
@@ -848,7 +848,7 @@ func TestTaskService_ListTasks(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.ListTasks(context.Background(), userID, ListTasksFilter{
 			Page:  1,
 			Limit: 10,
@@ -871,7 +871,7 @@ func TestTaskService_ListTasks(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.ListTasks(context.Background(), userID, ListTasksFilter{
 			Cursor: "MjAyNi0xMS0wNlQxNjo1Mzo1My40NTAwMjVafDAxYTFiMWM3LWYyYWEtNzk5Zi1hY2FmLWMwNDM5OTZlOGE4OQ",
 			Limit:  10,
@@ -904,7 +904,7 @@ func TestTaskService_ListProjectTasks(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		res, err := svc.ListProjectTasks(context.Background(), userID, projectID, ListTasksFilter{Limit: 10})
 		require.NoError(t, err)
 		require.NotNil(t, res)
@@ -918,7 +918,7 @@ func TestTaskService_ListProjectTasks(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.ListProjectTasks(context.Background(), userID, projectID, ListTasksFilter{Limit: 10})
 		require.ErrorIs(t, err, ErrProjectNotFound)
 	})
@@ -947,7 +947,7 @@ func TestTaskService_SetTaskTags(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		tags, err := svc.SetTaskTags(context.Background(), userID, taskID, []uuid.UUID{tagID})
 		require.NoError(t, err)
 		require.Len(t, tags, 1)
@@ -956,7 +956,7 @@ func TestTaskService_SetTaskTags(t *testing.T) {
 
 	t.Run("NotFound", func(t *testing.T) {
 		mock := &mockTaskQuerier{}
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.SetTaskTags(context.Background(), userID, taskID, []uuid.UUID{tagID})
 		require.ErrorIs(t, err, ErrTaskNotFound)
 	})
@@ -999,7 +999,7 @@ func TestTaskService_SetTaskTags(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		tags, err := svc.SetTaskTags(context.Background(), editorID, tID, []uuid.UUID{tgID})
 		require.NoError(t, err)
 		require.Len(t, tags, 1)
@@ -1032,7 +1032,7 @@ func TestTaskService_SetTaskTags(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.SetTaskTags(context.Background(), viewerID, tID, []uuid.UUID{uuid.New()})
 		require.ErrorIs(t, err, ErrInsufficientProjectRole)
 	})
@@ -1060,7 +1060,7 @@ func TestTaskService_SetTaskTags(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.SetTaskTags(context.Background(), removedCreatorID, tID, []uuid.UUID{uuid.New()})
 		require.ErrorIs(t, err, ErrTaskNotFound)
 	})
@@ -1081,7 +1081,7 @@ func TestTaskService_SetTaskTags(t *testing.T) {
 			},
 		}
 
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 		_, err := svc.SetTaskTags(context.Background(), assigneeID, tID, []uuid.UUID{uuid.New()})
 		require.ErrorIs(t, err, ErrInsufficientProjectRole)
 	})
@@ -1104,7 +1104,7 @@ func TestTaskService_OutboxIntegration(t *testing.T) {
 				}, nil
 			},
 		}
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 
 		res, err := svc.CreateTask(ctx, userID, CreateTaskInput{
 			Title: "Outbox Task",
@@ -1140,7 +1140,7 @@ func TestTaskService_OutboxIntegration(t *testing.T) {
 				}, nil
 			},
 		}
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 
 		newTitle := "Updated Outbox Task"
 		res, err := svc.UpdateTask(ctx, userID, taskID, UpdateTaskInput{
@@ -1171,7 +1171,7 @@ func TestTaskService_OutboxIntegration(t *testing.T) {
 				return nil
 			},
 		}
-		svc := NewTaskService(mock)
+		svc := NewTaskService(newFakeStore(mock))
 
 		err := svc.DeleteTask(ctx, userID, taskID)
 		require.NoError(t, err)
@@ -1183,5 +1183,76 @@ func TestTaskService_OutboxIntegration(t *testing.T) {
 		assert.Equal(t, taskID, evt.AggregateID)
 		assert.Equal(t, userID, evt.ActorID)
 		assert.Contains(t, string(evt.Payload), taskID.String())
+	})
+
+	t.Run("CreateTask_OutboxError_RollsBackTransaction", func(t *testing.T) {
+		outboxErr := assert.AnError
+		mock := &mockTaskQuerier{
+			createTaskFn: func(_ context.Context, arg repository.CreateTaskParams) (repository.Task, error) {
+				return repository.Task{
+					ID:        uuid.New(),
+					CreatorID: arg.CreatorID,
+					Title:     arg.Title,
+					Status:    arg.Status,
+					Priority:  arg.Priority,
+				}, nil
+			},
+		}
+		mock.createOutboxEventFn = func(context.Context, repository.CreateOutboxEventParams) (repository.OutboxEvent, error) {
+			return repository.OutboxEvent{}, outboxErr
+		}
+		store := newFakeStore(mock)
+		svc := NewTaskService(store)
+
+		_, err := svc.CreateTask(ctx, userID, CreateTaskInput{Title: "Will rollback"})
+		require.ErrorIs(t, err, outboxErr)
+		assert.Equal(t, 1, store.rolledBack)
+		assert.Equal(t, 0, store.committed)
+	})
+
+	t.Run("UpdateTask_OutboxError_RollsBackTransaction", func(t *testing.T) {
+		outboxErr := assert.AnError
+		taskID := uuid.New()
+		mock := &mockTaskQuerier{
+			getTaskByIDFn: func(_ context.Context, id uuid.UUID) (repository.Task, error) {
+				return repository.Task{ID: id, CreatorID: userID, Title: "Before", Status: "todo", Priority: "medium", Version: 1}, nil
+			},
+			updateTaskFn: func(_ context.Context, arg repository.UpdateTaskParams) (repository.Task, error) {
+				return repository.Task{ID: arg.ID, CreatorID: userID, Title: arg.Title, Status: arg.Status, Priority: arg.Priority, Version: 2}, nil
+			},
+		}
+		mock.createOutboxEventFn = func(context.Context, repository.CreateOutboxEventParams) (repository.OutboxEvent, error) {
+			return repository.OutboxEvent{}, outboxErr
+		}
+		store := newFakeStore(mock)
+		svc := NewTaskService(store)
+
+		_, err := svc.UpdateTask(ctx, userID, taskID, UpdateTaskInput{Title: "After", Version: 1})
+		require.ErrorIs(t, err, outboxErr)
+		assert.Equal(t, 1, store.rolledBack)
+		assert.Equal(t, 0, store.committed)
+	})
+
+	t.Run("DeleteTask_OutboxError_RollsBackTransaction", func(t *testing.T) {
+		outboxErr := assert.AnError
+		taskID := uuid.New()
+		mock := &mockTaskQuerier{
+			getTaskByIDFn: func(_ context.Context, id uuid.UUID) (repository.Task, error) {
+				return repository.Task{ID: id, CreatorID: userID}, nil
+			},
+			softDeleteTaskFn: func(context.Context, uuid.UUID) error {
+				return nil
+			},
+		}
+		mock.createOutboxEventFn = func(context.Context, repository.CreateOutboxEventParams) (repository.OutboxEvent, error) {
+			return repository.OutboxEvent{}, outboxErr
+		}
+		store := newFakeStore(mock)
+		svc := NewTaskService(store)
+
+		err := svc.DeleteTask(ctx, userID, taskID)
+		require.ErrorIs(t, err, outboxErr)
+		assert.Equal(t, 1, store.rolledBack)
+		assert.Equal(t, 0, store.committed)
 	})
 }

@@ -145,7 +145,7 @@ func TestCommentService_CreateComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		resp, err := svc.CreateComment(context.Background(), userID, taskID, CreateCommentInput{
 			Content: "This is a comment",
 		})
@@ -172,7 +172,7 @@ func TestCommentService_CreateComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		_, err := svc.CreateComment(context.Background(), userID, taskID, CreateCommentInput{
 			Content: "Valid comment",
 		})
@@ -187,7 +187,7 @@ func TestCommentService_CreateComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		_, err := svc.CreateComment(context.Background(), otherUser, taskID, CreateCommentInput{
 			Content: "Valid comment",
 		})
@@ -222,7 +222,7 @@ func TestCommentService_ListComments(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		resp, err := svc.ListComments(context.Background(), userID, taskID, PaginationParams{
 			Page:  1,
 			Limit: 10,
@@ -247,7 +247,7 @@ func TestCommentService_ListComments(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		resp, err := svc.ListComments(context.Background(), userID, taskID, PaginationParams{
 			Cursor: "MjAyNi0xMS0wNlQxNjo1Mzo1My40NTAwMjVafDAxYTFiMWM3LWYyYWEtNzk5Zi1hY2FmLWMwNDM5OTZlOGE4OQ",
 			Limit:  10,
@@ -304,7 +304,7 @@ func TestCommentService_UpdateComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		resp, err := svc.UpdateComment(context.Background(), authorID, taskID, commentID, UpdateCommentInput{
 			Content: "Edited content",
 		})
@@ -324,7 +324,7 @@ func TestCommentService_UpdateComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		_, err := svc.UpdateComment(context.Background(), otherUserID, taskID, commentID, UpdateCommentInput{
 			Content: "Hacked content",
 		})
@@ -388,7 +388,7 @@ func TestCommentService_DeleteComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		err := svc.DeleteComment(context.Background(), authorID, taskID, commentID)
 		require.NoError(t, err)
 		require.True(t, deleted)
@@ -414,7 +414,7 @@ func TestCommentService_DeleteComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		err := svc.DeleteComment(context.Background(), projectOwnerID, taskID, commentID)
 		require.NoError(t, err)
 		require.True(t, deleted)
@@ -445,7 +445,7 @@ func TestCommentService_DeleteComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		err := svc.DeleteComment(context.Background(), personalCreatorID, personalTaskID, commentID)
 		require.NoError(t, err)
 		require.True(t, deleted)
@@ -467,7 +467,7 @@ func TestCommentService_DeleteComment(t *testing.T) {
 			},
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		err := svc.DeleteComment(context.Background(), randomUserID, taskID, commentID)
 		require.ErrorIs(t, err, ErrInsufficientProjectRole)
 	})
@@ -525,7 +525,7 @@ func TestCommentService_ADR018_ViewerPermissions(t *testing.T) {
 			}, nil
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		resp, err := svc.CreateComment(context.Background(), viewerID, taskID, CreateCommentInput{
 			Content: "Viewer comment",
 		})
@@ -544,7 +544,7 @@ func TestCommentService_ADR018_ViewerPermissions(t *testing.T) {
 			}, nil
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		resp, err := svc.ListComments(context.Background(), viewerID, taskID, PaginationParams{Page: 1, Limit: 10})
 		require.NoError(t, err)
 		require.Len(t, resp.Items, 1)
@@ -565,7 +565,7 @@ func TestCommentService_ADR018_ViewerPermissions(t *testing.T) {
 			return nil
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		err := svc.DeleteComment(context.Background(), viewerID, taskID, commentID)
 		require.NoError(t, err)
 		require.True(t, deleted)
@@ -581,7 +581,7 @@ func TestCommentService_ADR018_ViewerPermissions(t *testing.T) {
 			}, nil
 		}
 
-		svc := NewCommentService(mock)
+		svc := NewCommentService(newFakeStore(mock))
 		err := svc.DeleteComment(context.Background(), viewerID, taskID, commentID)
 		require.ErrorIs(t, err, ErrInsufficientProjectRole)
 	})
@@ -628,7 +628,7 @@ func TestCommentService_ADR018_EditorCannotModerate(t *testing.T) {
 		},
 	}
 
-	svc := NewCommentService(mock)
+	svc := NewCommentService(newFakeStore(mock))
 	err := svc.DeleteComment(context.Background(), editorID, taskID, commentID)
 	require.ErrorIs(t, err, ErrInsufficientProjectRole)
 }
@@ -672,7 +672,7 @@ func TestCommentService_ADR018_OwnerCanModerate(t *testing.T) {
 		},
 	}
 
-	svc := NewCommentService(mock)
+	svc := NewCommentService(newFakeStore(mock))
 	err := svc.DeleteComment(context.Background(), ownerID, taskID, commentID)
 	require.NoError(t, err)
 	require.True(t, deleted)
@@ -709,7 +709,7 @@ func TestCommentService_ADR018_RemovedCreatorGets404(t *testing.T) {
 		},
 	}
 
-	svc := NewCommentService(mock)
+	svc := NewCommentService(newFakeStore(mock))
 
 	t.Run("CreateComment_Returns404", func(t *testing.T) {
 		_, err := svc.CreateComment(context.Background(), removedCreatorID, taskID, CreateCommentInput{Content: "Hi"})
@@ -759,7 +759,7 @@ func TestCommentService_ADR018_SoftDeletedProjectGets404(t *testing.T) {
 		},
 	}
 
-	svc := NewCommentService(mock)
+	svc := NewCommentService(newFakeStore(mock))
 
 	t.Run("CreateComment_Returns404", func(t *testing.T) {
 		_, err := svc.CreateComment(context.Background(), ownerID, taskID, CreateCommentInput{Content: "Hi"})
@@ -811,7 +811,7 @@ func TestCommentService_OutboxIntegration(t *testing.T) {
 		},
 	}
 
-	svc := NewCommentService(mock)
+	svc := NewCommentService(newFakeStore(mock))
 	res, err := svc.CreateComment(ctx, userID, taskID, CreateCommentInput{
 		Content: "Outbox Comment Content",
 	})
@@ -825,4 +825,35 @@ func TestCommentService_OutboxIntegration(t *testing.T) {
 	assert.Equal(t, commentID, evt.AggregateID)
 	assert.Equal(t, userID, evt.ActorID)
 	assert.Contains(t, string(evt.Payload), "Outbox Comment Content")
+}
+
+func TestCommentService_CreateComment_OutboxError_RollsBackTransaction(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	taskID := uuid.New()
+	outboxErr := assert.AnError
+
+	mock := &mockCommentQuerier{
+		getTaskByIDFn: func(_ context.Context, id uuid.UUID) (repository.Task, error) {
+			return repository.Task{ID: id, CreatorID: userID}, nil
+		},
+		createTaskCommentFn: func(_ context.Context, arg repository.CreateTaskCommentParams) (repository.TaskComment, error) {
+			return repository.TaskComment{
+				ID:      uuid.New(),
+				TaskID:  arg.TaskID,
+				UserID:  arg.UserID,
+				Content: arg.Content,
+			}, nil
+		},
+	}
+	mock.createOutboxEventFn = func(context.Context, repository.CreateOutboxEventParams) (repository.OutboxEvent, error) {
+		return repository.OutboxEvent{}, outboxErr
+	}
+
+	store := newFakeStore(mock)
+	svc := NewCommentService(store)
+	_, err := svc.CreateComment(ctx, userID, taskID, CreateCommentInput{Content: "Will rollback"})
+	require.ErrorIs(t, err, outboxErr)
+	assert.Equal(t, 1, store.rolledBack)
+	assert.Equal(t, 0, store.committed)
 }

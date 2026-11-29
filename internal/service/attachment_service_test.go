@@ -239,7 +239,7 @@ func TestAttachmentService_UploadAttachment(t *testing.T) {
 			},
 		}
 		mockStore := &mockStorageClient{}
-		svc := NewAttachmentService(mockRepo, mockStore, 10)
+		svc := NewAttachmentService(newFakeStore(mockRepo), mockStore, 10)
 
 		resp, err := svc.UploadAttachment(ctx, creatorID, taskID, "report.pdf", 1024, "application/pdf", strings.NewReader("%PDF-1.4\n"+strings.Repeat("a", 1015)))
 		require.NoError(t, err)

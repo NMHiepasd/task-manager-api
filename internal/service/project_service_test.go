@@ -514,7 +514,8 @@ func TestProjectService_MemberCollaboration(t *testing.T) {
 			},
 		}
 
-		svc := NewProjectService(mock, nil)
+		store := newFakeStore(mock)
+		svc := NewProjectService(store, nil)
 		resp, err := svc.AddMember(context.Background(), ownerID, projectID, AddProjectMemberInput{
 			Email: "collab@example.com",
 			Role:  "editor",
@@ -523,6 +524,7 @@ func TestProjectService_MemberCollaboration(t *testing.T) {
 		require.NotNil(t, resp)
 		require.Equal(t, "editor", resp.Role)
 		require.Equal(t, "collab@example.com", resp.Email)
+		require.Equal(t, 1, store.committed)
 	})
 
 	t.Run("AddMember_ForbiddenIfNotOwner", func(t *testing.T) {

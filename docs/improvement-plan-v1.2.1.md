@@ -258,8 +258,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/service/task_service.go`, `comment_service.go`, `attachment_service.go`, test.
 
-- [ ] Xóa các nhánh không-transaction có `_, _ = ...CreateOutboxEvent` (lỗi bị nuốt); dùng fake Store ở T2 cho test
-- [ ] Test: lỗi ghi outbox làm hỏng cả transaction nghiệp vụ
+- [x] Xóa các nhánh không-transaction có `_, _ = ...CreateOutboxEvent` (lỗi bị nuốt); dùng fake Store ở T2 cho test
+- [x] Test: lỗi ghi outbox làm hỏng cả transaction nghiệp vụ
 
 **Xong khi:** mọi đường ghi dữ liệu kèm sự kiện đều nằm trong một transaction.
 
