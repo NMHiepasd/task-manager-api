@@ -49,10 +49,13 @@ type Config struct {
 	DBStatementTimeout  time.Duration `env:"DB_STATEMENT_TIMEOUT" envDefault:"10s"`
 
 	// Redis & Caching
-	RedisURL        string        `env:"REDIS_URL" envDefault:"redis://localhost:6379/0"`
-	RedisPassword   string        `env:"REDIS_PASSWORD" envDefault:""`
-	RedisDB         int           `env:"REDIS_DB" envDefault:"0"`
-	CacheDefaultTTL time.Duration `env:"CACHE_DEFAULT_TTL" envDefault:"15m"`
+	RedisURL           string        `env:"REDIS_URL" envDefault:"redis://localhost:6379/0"`
+	RedisPassword      string        `env:"REDIS_PASSWORD" envDefault:""`
+	RedisDB            int           `env:"REDIS_DB" envDefault:"0"`
+	CacheRedisURL      string        `env:"CACHE_REDIS_URL"`
+	CacheRedisPassword string        `env:"CACHE_REDIS_PASSWORD"`
+	AllowSharedRedis   bool          `env:"ALLOW_SHARED_REDIS" envDefault:"false"`
+	CacheDefaultTTL    time.Duration `env:"CACHE_DEFAULT_TTL" envDefault:"15m"`
 
 	// Background Worker & Asynq
 	WorkerEnabled                bool          `env:"WORKER_ENABLED" envDefault:"true"`
@@ -163,6 +166,11 @@ func (c *Config) Validate(env string) error {
 			errs = append(errs, errors.New("REDIS_PASSWORD cannot be empty in production"))
 		}
 
+		// Enforce distinct Redis instances for queue and cache in production unless explicitly allowed
+		if !c.AllowSharedRedis && c.EffectiveCacheRedisURL() == strings.TrimSpace(c.RedisURL) {
+			errs = append(errs, errors.New("CACHE_REDIS_URL must be different from REDIS_URL in production (or set ALLOW_SHARED_REDIS=true)"))
+		}
+
 		// Insecure default JWT secret check
 		insecureSecrets := map[string]struct{}{
 			"change-this-to-a-secure-random-secret-key-in-production": {},
@@ -249,4 +257,24 @@ func (c *Config) GetWebhookKeyRing() (*crypto.KeyRing, error) {
 		return crypto.NewKeyRing(map[string][]byte{"default": key}, "default")
 	}
 	return nil, errors.New("WEBHOOK_ENCRYPTION_KEYS is not set")
+}
+
+// EffectiveCacheRedisURL returns CACHE_REDIS_URL if configured, otherwise falls back to REDIS_URL.
+func (c *Config) EffectiveCacheRedisURL() string {
+	if strings.TrimSpace(c.CacheRedisURL) != "" {
+		return strings.TrimSpace(c.CacheRedisURL)
+	}
+	return strings.TrimSpace(c.RedisURL)
+}
+
+// EffectiveCacheRedisPassword returns CACHE_REDIS_PASSWORD if set, or falls back to
+// REDIS_PASSWORD only when CACHE_REDIS_URL is unset (shared Redis fallback).
+func (c *Config) EffectiveCacheRedisPassword() string {
+	if c.CacheRedisPassword != "" {
+		return c.CacheRedisPassword
+	}
+	if strings.TrimSpace(c.CacheRedisURL) == "" {
+		return c.RedisPassword
+	}
+	return ""
 }

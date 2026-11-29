@@ -83,14 +83,15 @@ func main() {
 
 	// 4. Initialize Redis cache (with graceful fallback to NoopCache if unavailable)
 	var cacheStore cache.Cache
-	redisCache, err := cache.NewRedisCache(ctx, cfg.RedisURL, cfg.RedisPassword, cfg.RedisDB)
+	cacheRedisURL := cfg.EffectiveCacheRedisURL()
+	redisCache, err := cache.NewRedisCache(ctx, cacheRedisURL, cfg.EffectiveCacheRedisPassword(), cfg.RedisDB)
 	if err != nil {
-		log.Warn("Redis unavailable; operating with in-memory noop cache", "error", err)
+		log.Warn("Redis cache unavailable; operating with in-memory noop cache", "error", err)
 		cacheStore = cache.NewNoopCache()
 	} else {
 		defer redisCache.Close()
 		cacheStore = redisCache
-		log.Info("Redis cache connection established", "url", maskRedisURL(cfg.RedisURL))
+		log.Info("Redis cache connection established", "url", maskRedisURL(cacheRedisURL))
 	}
 
 	// 5. Initialize OpenTelemetry tracing

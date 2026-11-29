@@ -446,15 +446,15 @@ try {
     }
 
     # --------------------------------------------------------------------------
-    # Test 12: Redis Queue Durability (noeviction + AOF)
+    # Test 12: Redis Queue (noeviction + AOF) & Cache (allkeys-lru, no AOF)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[12/12] Verifying Redis maxmemory-policy=noeviction and appendonly=yes... "
+    Write-Host -NoNewline "[12/12] Verifying redis-queue and redis-cache policies... "
     $hasComposeRedis = $false
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         $prevEAP = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
-            $runningRedis = docker compose -f docker-compose.prod.yml ps --status running redis -q 2>$null
+            $runningRedis = docker compose -f docker-compose.prod.yml ps --status running redis-queue -q 2>$null
             if ($runningRedis) { $hasComposeRedis = $true }
         } finally {
             $ErrorActionPreference = $prevEAP
@@ -464,22 +464,26 @@ try {
         $prevEAP = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
-            $policyOut = docker compose -f docker-compose.prod.yml exec -T redis sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET maxmemory-policy; else redis-cli --raw CONFIG GET maxmemory-policy; fi' 2>$null
-            $aofOut = docker compose -f docker-compose.prod.yml exec -T redis sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET appendonly; else redis-cli --raw CONFIG GET appendonly; fi' 2>$null
+            $queuePolicyOut = docker compose -f docker-compose.prod.yml exec -T redis-queue sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET maxmemory-policy; else redis-cli --raw CONFIG GET maxmemory-policy; fi' 2>$null
+            $queueAofOut = docker compose -f docker-compose.prod.yml exec -T redis-queue sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET appendonly; else redis-cli --raw CONFIG GET appendonly; fi' 2>$null
+            $cachePolicyOut = docker compose -f docker-compose.prod.yml exec -T redis-cache sh -c 'if [ -n "$CACHE_REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$CACHE_REDIS_PASSWORD" --raw CONFIG GET maxmemory-policy; else redis-cli --raw CONFIG GET maxmemory-policy; fi' 2>$null
+            $cacheAofOut = docker compose -f docker-compose.prod.yml exec -T redis-cache sh -c 'if [ -n "$CACHE_REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$CACHE_REDIS_PASSWORD" --raw CONFIG GET appendonly; else redis-cli --raw CONFIG GET appendonly; fi' 2>$null
         } finally {
             $ErrorActionPreference = $prevEAP
         }
-        $redisPolicy = ($policyOut | Where-Object { $_ -and $_.Trim() -ne "" } | Select-Object -Last 1).Trim()
-        $redisAof = ($aofOut | Where-Object { $_ -and $_.Trim() -ne "" } | Select-Object -Last 1).Trim()
-        if ($redisPolicy -ne "noeviction") {
-            throw "Expected Redis maxmemory-policy=noeviction, got '$redisPolicy'"
+        $queuePolicy = ($queuePolicyOut | Where-Object { $_ -and $_.Trim() -ne "" } | Select-Object -Last 1).Trim()
+        $queueAof = ($queueAofOut | Where-Object { $_ -and $_.Trim() -ne "" } | Select-Object -Last 1).Trim()
+        $cachePolicy = ($cachePolicyOut | Where-Object { $_ -and $_.Trim() -ne "" } | Select-Object -Last 1).Trim()
+        $cacheAof = ($cacheAofOut | Where-Object { $_ -and $_.Trim() -ne "" } | Select-Object -Last 1).Trim()
+        if ($queuePolicy -ne "noeviction" -or $queueAof -ne "yes") {
+            throw "redis-queue expected maxmemory-policy=noeviction, appendonly=yes; got policy='$queuePolicy', appendonly='$queueAof'"
         }
-        if ($redisAof -ne "yes") {
-            throw "Expected Redis appendonly=yes, got '$redisAof'"
+        if ($cachePolicy -ne "allkeys-lru" -or $cacheAof -ne "no") {
+            throw "redis-cache expected maxmemory-policy=allkeys-lru, appendonly=no; got policy='$cachePolicy', appendonly='$cacheAof'"
         }
-        Write-Host "PASSED (maxmemory-policy=noeviction, appendonly=yes)" -ForegroundColor Green
+        Write-Host "PASSED (redis-queue: noeviction+AOF, redis-cache: allkeys-lru+no-AOF)" -ForegroundColor Green
     } else {
-        Write-Host "PASSED (skipped Redis config check: docker compose prod redis not detected)" -ForegroundColor Green
+        Write-Host "PASSED (skipped Redis config check: docker compose prod redis-queue not detected)" -ForegroundColor Green
     }
 
     Write-Host ""

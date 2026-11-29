@@ -314,8 +314,12 @@ cp .env.example .env
 | `DB_MIN_CONNS` | `5` | Minimum idle DB connections |
 | `DB_MAX_CONN_LIFETIME` | `1h` | Maximum connection reuse duration |
 | `DB_MAX_CONN_IDLE_TIME` | `30m` | Maximum connection idle duration |
-| `REDIS_URL` | `redis://localhost:6379/0` | Redis connection URL for cache and Asynq queues |
-| `REDIS_MAXMEMORY` | `256mb` | Redis memory limit (`noeviction` policy + AOF `everysec` enabled) |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis connection URL for Asynq queues (`redis-queue` in prod) |
+| `REDIS_QUEUE_MAXMEMORY` | `256mb` | `redis-queue` memory limit (`noeviction` + AOF `everysec`) |
+| `CACHE_REDIS_URL` | *(defaults to `REDIS_URL`)* | Dedicated Redis URL for cache and rate limiter (`redis-cache` in prod) |
+| `CACHE_REDIS_PASSWORD` | *(defaults to `REDIS_PASSWORD` when shared)* | Password for `redis-cache` |
+| `REDIS_CACHE_MAXMEMORY` | `128mb` | `redis-cache` memory limit (`allkeys-lru`, no persistence) |
+| `ALLOW_SHARED_REDIS` | `false` | Allow `CACHE_REDIS_URL` == `REDIS_URL` in production (not recommended) |
 | `WORKER_ENABLED` | `true` | Enable Asynq background worker process |
 | `AUTH_LOCKOUT_THRESHOLD` | `5` | Consecutive failed login attempts before temporary lockout (min 3) |
 | `AUTH_LOCKOUT_DURATION` | `15m` | Duration an account stays locked after reaching threshold |

@@ -52,10 +52,10 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/config/config.go`, `cmd/api/main.go`, phần khởi tạo Redis trong `internal/platform/`, `docker-compose.prod.yml`, `.env.example`, `scripts/smoke-prod.sh`, `scripts/smoke-prod.ps1`, `README.md`.
 
-- [ ] Env `CACHE_REDIS_URL` (mặc định bằng `REDIS_URL` để tương thích ngược); cache và rate limiter dùng `CACHE_REDIS_URL`; Asynq (client, server, scheduler) dùng `REDIS_URL`
-- [ ] Compose prod: tách `redis` thành `redis-queue` (noeviction, AOF, volume, `REDIS_QUEUE_MAXMEMORY`) và `redis-cache` (allkeys-lru, không persistence, `REDIS_CACHE_MAXMEMORY`), mật khẩu riêng; cập nhật `depends_on` và smoke scripts theo tên service mới
-- [ ] `Validate`: production yêu cầu hai URL khác nhau, trừ khi đặt `ALLOW_SHARED_REDIS=true`
-- [ ] Test config; kiểm tra cache vẫn fail-open khi `redis-cache` mất kết nối
+- [x] Env `CACHE_REDIS_URL` (mặc định bằng `REDIS_URL` để tương thích ngược); cache và rate limiter dùng `CACHE_REDIS_URL`; Asynq (client, server, scheduler) dùng `REDIS_URL`
+- [x] Compose prod: tách `redis` thành `redis-queue` (noeviction, AOF, volume, `REDIS_QUEUE_MAXMEMORY`) và `redis-cache` (allkeys-lru, không persistence, `REDIS_CACHE_MAXMEMORY`), mật khẩu riêng; cập nhật `depends_on` và smoke scripts theo tên service mới
+- [x] `Validate`: production yêu cầu hai URL khác nhau, trừ khi đặt `ALLOW_SHARED_REDIS=true`
+- [x] Test config; kiểm tra cache vẫn fail-open khi `redis-cache` mất kết nối
 
 **Xong khi:** test xanh, compose prod chạy hai Redis (người dùng xác nhận).
 

@@ -15,7 +15,9 @@ func validProductionConfig() *config.Config {
 		AppPort:              8080,
 		AppEnv:               "production",
 		GinMode:              "release",
+		RedisURL:             "redis://:queue-pass@redis-queue:6379/0",
 		RedisPassword:        "super-secure-production-redis-password-12345",
+		CacheRedisURL:        "redis://:cache-pass@redis-cache:6379/0",
 		JWTSecret:            "prod-super-secure-random-secret-key-64bytes-very-long!",
 		JWTExpiration:        15 * time.Minute,
 		S3AccessKey:          "actual-prod-access-key-id",
@@ -458,5 +460,59 @@ func TestConfig_Validate_WebhookEncryptionKey(t *testing.T) {
 		cfg, err := config.Load()
 		require.NoError(t, err)
 		assert.Empty(t, cfg.WebhookEncryptionKey)
+	})
+}
+
+func TestConfig_CacheRedisSplit(t *testing.T) {
+	t.Run("EffectiveCacheRedisURL_FallsBackToRedisURL", func(t *testing.T) {
+		cfg := &config.Config{
+			RedisURL:      "redis://:queuepass@redis-queue:6379/0",
+			RedisPassword: "queuepass",
+		}
+		assert.Equal(t, "redis://:queuepass@redis-queue:6379/0", cfg.EffectiveCacheRedisURL())
+		assert.Equal(t, "queuepass", cfg.EffectiveCacheRedisPassword())
+	})
+
+	t.Run("EffectiveCacheRedisURL_UsesDedicatedURLAndPassword", func(t *testing.T) {
+		cfg := &config.Config{
+			RedisURL:           "redis://:queuepass@redis-queue:6379/0",
+			RedisPassword:      "queuepass",
+			CacheRedisURL:      "redis://:cachepass@redis-cache:6379/0",
+			CacheRedisPassword: "",
+		}
+		assert.Equal(t, "redis://:cachepass@redis-cache:6379/0", cfg.EffectiveCacheRedisURL())
+		// Must NOT leak RedisPassword (queue password) onto CacheRedisURL
+		assert.Equal(t, "", cfg.EffectiveCacheRedisPassword())
+
+		cfg.CacheRedisPassword = "explicit-cache-pass"
+		assert.Equal(t, "explicit-cache-pass", cfg.EffectiveCacheRedisPassword())
+	})
+
+	t.Run("Validate_ProductionRequiresDistinctRedisURLs", func(t *testing.T) {
+		cfg := validProductionConfig()
+		cfg.CacheRedisURL = ""
+		err := cfg.Validate("production")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "CACHE_REDIS_URL")
+
+		cfg = validProductionConfig()
+		cfg.CacheRedisURL = cfg.RedisURL
+		err = cfg.Validate("production")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "CACHE_REDIS_URL")
+	})
+
+	t.Run("Validate_ProductionAllowsSharedRedisWithFlag", func(t *testing.T) {
+		cfg := validProductionConfig()
+		cfg.CacheRedisURL = cfg.RedisURL
+		cfg.AllowSharedRedis = true
+		require.NoError(t, cfg.Validate("production"))
+	})
+
+	t.Run("Validate_DevelopmentAllowsSharedRedis", func(t *testing.T) {
+		cfg := validProductionConfig()
+		cfg.AppEnv = "development"
+		cfg.CacheRedisURL = ""
+		require.NoError(t, cfg.Validate("development"))
 	})
 }
