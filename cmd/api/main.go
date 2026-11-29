@@ -130,6 +130,7 @@ func main() {
 		service.WithLockoutPolicy(cfg.AuthLockoutThreshold, cfg.AuthLockoutDuration, cfg.AuthLockoutWindow),
 	)
 	userService := service.NewUserService(store, cacheStore)
+	adminService := service.NewAdminService(store)
 	projectService := service.NewProjectService(store, cacheStore)
 	taskService := service.NewTaskService(store)
 	commentService := service.NewCommentService(store)
@@ -249,6 +250,7 @@ func main() {
 		Metrics:           appMetrics,
 		AuthService:       authService,
 		UserService:       userService,
+		AdminService:      adminService,
 		ProjectService:    projectService,
 		TaskService:       taskService,
 		CommentService:    commentService,

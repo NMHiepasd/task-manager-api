@@ -39,6 +39,7 @@ type RouterDependencies struct {
 	Metrics           *metrics.Metrics
 	AuthService       service.AuthService
 	UserService       service.UserService
+	AdminService      service.AdminService
 	ProjectService    service.ProjectService
 	TaskService       service.TaskService
 	CommentService    service.CommentService
@@ -321,6 +322,16 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 				middleware.RequirePermission(domain.PermissionSystemMetrics),
 				gin.WrapH(promhttp.HandlerFor(deps.Metrics.Registry, promhttp.HandlerOpts{})),
 			)
+		}
+
+		// Admin endpoints (protected)
+		if deps.AdminService != nil && deps.TokenMaker != nil {
+			adminHandler := handler.NewAdminHandler(deps.AdminService)
+			adminGroup := v1.Group("/admin")
+			adminGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
+			{
+				adminGroup.PATCH("/users/:id/role", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UpdateUserRole)
+			}
 		}
 	}
 

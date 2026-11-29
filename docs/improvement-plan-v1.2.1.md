@@ -196,9 +196,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `cmd/tools/create-admin/main.go`, `internal/service/admin_service.go`, `internal/transport/http/handler/admin.go`, `router.go`, test.
 
-- [ ] CLI nâng một tài khoản đã có lên admin theo email (không nhận mật khẩu qua đối số dòng lệnh)
-- [ ] `PATCH /api/v1/admin/users/:id/role`: chỉ admin, không hạ admin cuối cùng, thu hồi refresh token khi đổi role
-- [ ] Test ma trận role nhân với endpoint
+- [x] CLI nâng một tài khoản đã có lên admin theo email (không nhận mật khẩu qua đối số dòng lệnh)
+- [x] `PATCH /api/v1/admin/users/:id/role`: chỉ admin, không hạ admin cuối cùng, thu hồi refresh token khi đổi role
+- [x] Test ma trận role nhân với endpoint
 
 **Xong khi:** test xanh.
 
