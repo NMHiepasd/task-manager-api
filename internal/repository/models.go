@@ -155,3 +155,12 @@ type WebhookDelivery struct {
 	Status              string             `json:"status"`
 	DeliveredAt         pgtype.Timestamptz `json:"delivered_at"`
 }
+
+type AuditLog struct {
+	ID        uuid.UUID          `json:"id"`
+	ActorID   uuid.UUID          `json:"actor_id"`
+	Action    string             `json:"action"`
+	TargetID  uuid.UUID          `json:"target_id"`
+	Metadata  []byte             `json:"metadata"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}

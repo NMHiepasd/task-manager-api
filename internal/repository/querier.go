@@ -24,6 +24,7 @@ type Querier interface {
 	CountProjectsByOwner(ctx context.Context, ownerID uuid.UUID) (int64, error)
 	CountTaskComments(ctx context.Context, taskID uuid.UUID) (int64, error)
 	CountTasks(ctx context.Context, arg CountTasksParams) (int64, error)
+	CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) (AuditLog, error)
 	CreateIdempotencyKey(ctx context.Context, arg CreateIdempotencyKeyParams) error
 	CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventParams) (OutboxEvent, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
@@ -67,6 +68,7 @@ type Querier interface {
 	GetWebhookDeliveryByID(ctx context.Context, id uuid.UUID) (WebhookDelivery, error)
 	ListActiveAdminIDsForUpdate(ctx context.Context) ([]uuid.UUID, error)
 	ListActiveWebhooksForEvent(ctx context.Context, arg ListActiveWebhooksForEventParams) ([]Webhook, error)
+	ListAuditLogsKeyset(ctx context.Context, arg ListAuditLogsKeysetParams) ([]AuditLog, error)
 	ListProjectMembers(ctx context.Context, projectID uuid.UUID) ([]ListProjectMembersRow, error)
 	ListProjectsByMember(ctx context.Context, arg ListProjectsByMemberParams) ([]ListProjectsByMemberRow, error)
 	ListProjectsByMemberKeyset(ctx context.Context, arg ListProjectsByMemberKeysetParams) ([]ListProjectsByMemberKeysetRow, error)
