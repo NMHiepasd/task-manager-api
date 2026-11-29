@@ -315,6 +315,7 @@ cp .env.example .env
 | `DB_MAX_CONN_LIFETIME` | `1h` | Maximum connection reuse duration |
 | `DB_MAX_CONN_IDLE_TIME` | `30m` | Maximum connection idle duration |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis connection URL for cache and Asynq queues |
+| `REDIS_MAXMEMORY` | `256mb` | Redis memory limit (`noeviction` policy + AOF `everysec` enabled) |
 | `WORKER_ENABLED` | `true` | Enable Asynq background worker process |
 | `AUTH_LOCKOUT_THRESHOLD` | `5` | Consecutive failed login attempts before temporary lockout (min 3) |
 | `AUTH_LOCKOUT_DURATION` | `15m` | Duration an account stays locked after reaching threshold |
@@ -438,6 +439,7 @@ Asynchronous task processing and recurring jobs are powered by **Asynq** backed 
   - **Expired Refresh Tokens Pruning**: Scheduled periodically (`CLEANUP_CRON_SCHEDULE`, default `@every 6h`) to clean expired tokens from PostgreSQL.
   - **Upcoming Task Deadline Reminder**: Scheduled periodically (`DEADLINE_REMINDER_CRON_SCHEDULE`, default `@hourly`) to detect tasks approaching deadline within 24 hours and fan out individual alert tasks.
 - **Resilience**: Configurable concurrency, automatic exponential backoff retries, and graceful worker draining on SIGTERM/SIGINT.
+- **Queue Durability**: Redis runs with `--maxmemory-policy noeviction` (required by Asynq so queued jobs and schedules are never silently evicted under memory pressure) and `--appendonly yes --appendfsync everysec` to survive container restarts.
 
 ---
 

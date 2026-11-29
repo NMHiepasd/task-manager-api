@@ -77,7 +77,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 1: Readiness Probe (/readyz)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[1/11] Checking service readiness (/readyz)... "
+    Write-Host -NoNewline "[1/12] Checking service readiness (/readyz)... "
     $readyzOut = Join-Path $TempDir "readyz.json"
     $readyzCode = & curl.exe -skL -o $readyzOut -w "%{http_code}" "$BaseUrl/readyz"
     if ($readyzCode -ne "200") {
@@ -90,7 +90,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 2: Caddy Shielding (/metrics, /swagger, /debug/pprof return 403)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[2/11] Verifying Caddy blocks public /metrics and /swagger... "
+    Write-Host -NoNewline "[2/12] Verifying Caddy blocks public /metrics and /swagger... "
     $endpointsToBlock = @("/metrics", "/swagger/index.html", "/debug/pprof/")
     foreach ($ep in $endpointsToBlock) {
         $code = & curl.exe -skL -o /dev/null -w "%{http_code}" "$BaseUrl$ep"
@@ -105,7 +105,7 @@ try {
     # --------------------------------------------------------------------------
     $smokeEmail = "smoke_$Timestamp@example.com"
     $smokePassword = "Password123!Secure"
-    Write-Host -NoNewline "[3/11] Testing user registration and authentication... "
+    Write-Host -NoNewline "[3/12] Testing user registration and authentication... "
 
     $regBody = @{
         email = $smokeEmail
@@ -143,7 +143,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 4: Task Creation & Attachment Upload
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[4/11] Creating task and uploading file attachment... "
+    Write-Host -NoNewline "[4/12] Creating task and uploading file attachment... "
     $taskBody = @{
         title = "Smoke Test Task"
         description = "Verifying attachment lifecycle"
@@ -176,7 +176,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 5: Presigned URL Generation and Direct Download
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[5/11] Generating presigned URL and verifying download... "
+    Write-Host -NoNewline "[5/12] Generating presigned URL and verifying download... "
     $presignOut = Join-Path $TempDir "presigned.json"
     $presignCode = & curl.exe -skL -o $presignOut -w "%{http_code}" "$BaseUrl/api/v1/tasks/${taskId}/attachments/${attachmentId}?presigned=true" `
         -H "Authorization: Bearer $authToken"
@@ -213,7 +213,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 6: Webhook Anti-SSRF Protection
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[6/11] Verifying Webhook Anti-SSRF protections... "
+    Write-Host -NoNewline "[6/12] Verifying Webhook Anti-SSRF protections... "
     $ssrfUrls = @(
         "http://127.0.0.1:8080/hook",
         "http://169.254.169.254/latest/meta-data",
@@ -231,7 +231,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 7: Webhook Registration and V2 Signature Verification (Task G3b)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[7/11] Testing Webhook registration, V2 delivery & replay tolerance... "
+    Write-Host -NoNewline "[7/12] Testing Webhook registration, V2 delivery & replay tolerance... "
     $webhookSecret = "smoke-secret-key-minimum-32-characters-long!!"
     $targetWebhookUrl = if ($env:SMOKE_WEBHOOK_URL) { $env:SMOKE_WEBHOOK_URL } else { "https://example.com/webhook" }
     $validWebhookBody = @{
@@ -267,7 +267,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 8: Account Lockout & Admin Unlock (ADR-0022 / Task S3)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[8/11] Testing account lockout (uniform 401) & admin unlock... "
+    Write-Host -NoNewline "[8/12] Testing account lockout (uniform 401) & admin unlock... "
     $lockoutEmail = "smoke_lockout_${Timestamp}@example.com"
     $lockoutPass = "LockoutPass123!"
     $lockoutRegBody = @{
@@ -331,7 +331,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 9: Webhook Secret Encryption at Rest Check (enc:v1:)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[9/11] Verifying webhook secret in DB uses enc:v1: ciphertext... "
+    Write-Host -NoNewline "[9/12] Verifying webhook secret in DB uses enc:v1: ciphertext... "
     $dbSecret = Invoke-ProdSql -Sql "SELECT secret FROM webhooks WHERE id = '$webhookId';"
     if ($null -eq $dbSecret) {
         Write-Host "PASSED (skipped DB check: no running compose db or DATABASE_URL)" -ForegroundColor Green
@@ -346,7 +346,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 10: Two-Replica Outbox Delivery Deduplication (--scale api=2)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[10/11] Verifying 2-replica API outbox deduplication (--scale api=2)... "
+    Write-Host -NoNewline "[10/12] Verifying 2-replica API outbox deduplication (--scale api=2)... "
     $hasComposeDb = $false
     if ((Get-Command docker -ErrorAction SilentlyContinue) -and $env:SMOKE_SKIP_SCALE -ne "true") {
         $prevEAP = $ErrorActionPreference
@@ -402,7 +402,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 11: Client IP Rate Limiter Isolation & Anti-Spoofing Verification (Task G3a)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[11/11] Testing rate limit isolation by Client IP & anti-spoofing... "
+    Write-Host -NoNewline "[11/12] Testing rate limit isolation by Client IP & anti-spoofing... "
     $rateLimitTriggered = $false
     $burstBody = '{"email":"invalid_burst@test.com","password":"wrongpassword123"}'
 
@@ -445,9 +445,46 @@ try {
         Write-Host "PASSED (Source A: 429, Spoof blocked: 429, Source B isolated: $sourceBStatus)" -ForegroundColor Green
     }
 
+    # --------------------------------------------------------------------------
+    # Test 12: Redis Queue Durability (noeviction + AOF)
+    # --------------------------------------------------------------------------
+    Write-Host -NoNewline "[12/12] Verifying Redis maxmemory-policy=noeviction and appendonly=yes... "
+    $hasComposeRedis = $false
+    if (Get-Command docker -ErrorAction SilentlyContinue) {
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $runningRedis = docker compose -f docker-compose.prod.yml ps --status running redis -q 2>$null
+            if ($runningRedis) { $hasComposeRedis = $true }
+        } finally {
+            $ErrorActionPreference = $prevEAP
+        }
+    }
+    if ($hasComposeRedis) {
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $policyOut = docker compose -f docker-compose.prod.yml exec -T redis sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET maxmemory-policy; else redis-cli --raw CONFIG GET maxmemory-policy; fi' 2>$null
+            $aofOut = docker compose -f docker-compose.prod.yml exec -T redis sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET appendonly; else redis-cli --raw CONFIG GET appendonly; fi' 2>$null
+        } finally {
+            $ErrorActionPreference = $prevEAP
+        }
+        $redisPolicy = ($policyOut | Where-Object { $_ -and $_.Trim() -ne "" } | Select-Object -Last 1).Trim()
+        $redisAof = ($aofOut | Where-Object { $_ -and $_.Trim() -ne "" } | Select-Object -Last 1).Trim()
+        if ($redisPolicy -ne "noeviction") {
+            throw "Expected Redis maxmemory-policy=noeviction, got '$redisPolicy'"
+        }
+        if ($redisAof -ne "yes") {
+            throw "Expected Redis appendonly=yes, got '$redisAof'"
+        }
+        Write-Host "PASSED (maxmemory-policy=noeviction, appendonly=yes)" -ForegroundColor Green
+    } else {
+        Write-Host "PASSED (skipped Redis config check: docker compose prod redis not detected)" -ForegroundColor Green
+    }
+
     Write-Host ""
     Write-Host "========================================================================" -ForegroundColor Green
-    Write-Host "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [11/11 PASSED]" -ForegroundColor Green
+    Write-Host "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [12/12 PASSED]" -ForegroundColor Green
     Write-Host "  Date:    $DateUtc"
     Write-Host "  Commit:  $CommitSha"
     Write-Host "  Result:  SUCCESS - STACK FULLY FUNCTIONAL AND SECURED"
