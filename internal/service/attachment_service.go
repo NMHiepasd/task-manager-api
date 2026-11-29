@@ -224,115 +224,81 @@ func (s *attachmentService) UploadAttachment(ctx context.Context, userID, taskID
 		return nil, fmt.Errorf("failed to upload attachment to storage: %w", err)
 	}
 
-	// Atomic quota check and metadata insertion
-	var record repository.TaskAttachment
-	if store, ok := s.queries.(repository.Store); ok {
-		userLockKey := hashUUIDWithPrefix(0x01, userID)
-		taskLockKey := hashUUIDWithPrefix(0x02, task.ID)
-		firstKey, secondKey := userLockKey, taskLockKey
-		if firstKey > secondKey {
-			firstKey, secondKey = secondKey, firstKey
-		}
-
-		err = store.WithTx(ctx, func(q repository.Querier) error {
-			// Acquire short-lived advisory locks in deterministic order to prevent deadlocks
-			if err := q.LockTaskAttachmentUpload(ctx, firstKey); err != nil {
-				return fmt.Errorf("failed to acquire advisory lock: %w", err)
-			}
-			if firstKey != secondKey {
-				if err := q.LockTaskAttachmentUpload(ctx, secondKey); err != nil {
-					return fmt.Errorf("failed to acquire advisory lock: %w", err)
-				}
-			}
-
-			// Authoritative quota verification inside locked transaction
-			c, err := q.CountAttachmentsByTaskID(ctx, task.ID)
-			if err != nil {
-				return fmt.Errorf("failed to count task attachments: %w", err)
-			}
-			if c >= s.maxAttachmentsPerTask {
-				return fmt.Errorf("%w: maximum attachment limit of %d files per task reached", ErrAttachmentQuotaExceeded, s.maxAttachmentsPerTask)
-			}
-
-			totalSize, err := q.GetTotalAttachmentSizeByUserID(ctx, userID)
-			if err != nil {
-				return fmt.Errorf("failed to calculate user storage usage: %w", err)
-			}
-			if totalSize+fileSize > s.maxUserStorageBytes {
-				return fmt.Errorf("%w: user storage quota of %d MB exceeded", ErrAttachmentQuotaExceeded, s.maxUserStorageBytes/(1024*1024))
-			}
-
-			// Persist attachment metadata in DB
-			rec, err := q.CreateTaskAttachment(ctx, repository.CreateTaskAttachmentParams{
-				TaskID:      taskID,
-				UserID:      userID,
-				FileName:    cleanFileName,
-				FileSize:    fileSize,
-				ContentType: safeContentType,
-				StorageKey:  storageKey,
-			})
-			if err != nil {
-				return fmt.Errorf("failed to save attachment record: %w", err)
-			}
-			record = rec
-
-			payloadBytes, err := json.Marshal(toAttachmentResponse(record))
-			if err != nil {
-				return fmt.Errorf("failed to marshal outbox event payload: %w", err)
-			}
-			_, err = q.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
-				EventType:     "attachment.uploaded",
-				AggregateType: "attachment",
-				AggregateID:   record.ID,
-				ActorID:       userID,
-				ProjectID:     task.ProjectID,
-				Payload:       payloadBytes,
-			})
-			if err != nil {
-				return fmt.Errorf("failed to insert outbox event: %w", err)
-			}
-
-			return nil
-		})
-	} else {
-		// Fallback for mocks/queriers without Store support
-		var c int64
-		c, err = s.queries.CountAttachmentsByTaskID(ctx, task.ID)
-		if err == nil && c >= s.maxAttachmentsPerTask {
-			err = fmt.Errorf("%w: maximum attachment limit of %d files per task reached", ErrAttachmentQuotaExceeded, s.maxAttachmentsPerTask)
-		}
-		if err == nil {
-			var totalSize int64
-			totalSize, err = s.queries.GetTotalAttachmentSizeByUserID(ctx, userID)
-			if err == nil && totalSize+fileSize > s.maxUserStorageBytes {
-				err = fmt.Errorf("%w: user storage quota of %d MB exceeded", ErrAttachmentQuotaExceeded, s.maxUserStorageBytes/(1024*1024))
-			}
-		}
-		if err == nil {
-			record, err = s.queries.CreateTaskAttachment(ctx, repository.CreateTaskAttachmentParams{
-				TaskID:      taskID,
-				UserID:      userID,
-				FileName:    cleanFileName,
-				FileSize:    fileSize,
-				ContentType: safeContentType,
-				StorageKey:  storageKey,
-			})
-			if err != nil {
-				err = fmt.Errorf("failed to save attachment record: %w", err)
-			} else {
-				payloadBytes, _ := json.Marshal(toAttachmentResponse(record))
-				_, _ = s.queries.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
-					EventType:     "attachment.uploaded",
-					AggregateType: "attachment",
-					AggregateID:   record.ID,
-					ActorID:       userID,
-					ProjectID:     task.ProjectID,
-					Payload:       payloadBytes,
-				})
-			}
-		}
+	store, ok := s.queries.(repository.Store)
+	if !ok {
+		s.cleanupStorageObject(ctx, storageKey)
+		return nil, fmt.Errorf("attachment service requires repository.Store for transactional upload")
 	}
 
+	// Atomic quota check and metadata insertion
+	var record repository.TaskAttachment
+	userLockKey := hashUUIDWithPrefix(0x01, userID)
+	taskLockKey := hashUUIDWithPrefix(0x02, task.ID)
+	firstKey, secondKey := userLockKey, taskLockKey
+	if firstKey > secondKey {
+		firstKey, secondKey = secondKey, firstKey
+	}
+
+	err = store.WithTx(ctx, func(q repository.Querier) error {
+		// Acquire short-lived advisory locks in deterministic order to prevent deadlocks
+		if err := q.LockTaskAttachmentUpload(ctx, firstKey); err != nil {
+			return fmt.Errorf("failed to acquire advisory lock: %w", err)
+		}
+		if firstKey != secondKey {
+			if err := q.LockTaskAttachmentUpload(ctx, secondKey); err != nil {
+				return fmt.Errorf("failed to acquire advisory lock: %w", err)
+			}
+		}
+
+		// Authoritative quota verification inside locked transaction
+		c, err := q.CountAttachmentsByTaskID(ctx, task.ID)
+		if err != nil {
+			return fmt.Errorf("failed to count task attachments: %w", err)
+		}
+		if c >= s.maxAttachmentsPerTask {
+			return fmt.Errorf("%w: maximum attachment limit of %d files per task reached", ErrAttachmentQuotaExceeded, s.maxAttachmentsPerTask)
+		}
+
+		totalSize, err := q.GetTotalAttachmentSizeByUserID(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("failed to calculate user storage usage: %w", err)
+		}
+		if totalSize+fileSize > s.maxUserStorageBytes {
+			return fmt.Errorf("%w: user storage quota of %d MB exceeded", ErrAttachmentQuotaExceeded, s.maxUserStorageBytes/(1024*1024))
+		}
+
+		// Persist attachment metadata in DB
+		rec, err := q.CreateTaskAttachment(ctx, repository.CreateTaskAttachmentParams{
+			TaskID:      taskID,
+			UserID:      userID,
+			FileName:    cleanFileName,
+			FileSize:    fileSize,
+			ContentType: safeContentType,
+			StorageKey:  storageKey,
+		})
+		if err != nil {
+			return fmt.Errorf("failed to save attachment record: %w", err)
+		}
+		record = rec
+
+		payloadBytes, err := json.Marshal(toAttachmentResponse(record))
+		if err != nil {
+			return fmt.Errorf("failed to marshal outbox event payload: %w", err)
+		}
+		_, err = q.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
+			EventType:     "attachment.uploaded",
+			AggregateType: "attachment",
+			AggregateID:   record.ID,
+			ActorID:       userID,
+			ProjectID:     task.ProjectID,
+			Payload:       payloadBytes,
+		})
+		if err != nil {
+			return fmt.Errorf("failed to insert outbox event: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
 		// Rollback uploaded file from storage on quota conflict or DB failure
 		s.cleanupStorageObject(ctx, storageKey)

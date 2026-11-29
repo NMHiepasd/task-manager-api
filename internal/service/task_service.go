@@ -174,58 +174,17 @@ func (s *taskService) CreateTask(ctx context.Context, userID uuid.UUID, input Cr
 		dDate = pgtype.Timestamptz{Time: *input.DueDate, Valid: true}
 	}
 
+	store, ok := s.repo.(repository.Store)
+	if !ok {
+		return nil, fmt.Errorf("task service requires repository.Store for transactional outbox")
+	}
+
 	var task repository.Task
 	var tags []repository.Tag
 
-	if store, ok := s.repo.(repository.Store); ok {
-		err := store.WithTx(ctx, func(q repository.Querier) error {
-			var err error
-			task, err = q.CreateTask(ctx, repository.CreateTaskParams{
-				ProjectID:   pID,
-				CreatorID:   userID,
-				AssigneeID:  aID,
-				Title:       strings.TrimSpace(input.Title),
-				Description: strings.TrimSpace(input.Description),
-				Status:      status,
-				Priority:    priority,
-				DueDate:     dDate,
-			})
-			if err != nil {
-				return fmt.Errorf("failed to persist task: %w", err)
-			}
-
-			for _, tagID := range input.TagIDs {
-				_ = q.AddTagToTask(ctx, repository.AddTagToTaskParams{
-					TaskID: task.ID,
-					TagID:  tagID,
-				})
-			}
-
-			tags, _ = q.GetTagsForTask(ctx, task.ID)
-			payloadBytes, err := json.Marshal(s.mapTask(task, tags))
-			if err != nil {
-				return fmt.Errorf("failed to marshal outbox event payload: %w", err)
-			}
-
-			_, err = q.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
-				EventType:     "task.created",
-				AggregateType: "task",
-				AggregateID:   task.ID,
-				ActorID:       userID,
-				ProjectID:     pID,
-				Payload:       payloadBytes,
-			})
-			if err != nil {
-				return fmt.Errorf("failed to insert outbox event: %w", err)
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-	} else {
+	err := store.WithTx(ctx, func(q repository.Querier) error {
 		var err error
-		task, err = s.repo.CreateTask(ctx, repository.CreateTaskParams{
+		task, err = q.CreateTask(ctx, repository.CreateTaskParams{
 			ProjectID:   pID,
 			CreatorID:   userID,
 			AssigneeID:  aID,
@@ -236,18 +195,23 @@ func (s *taskService) CreateTask(ctx context.Context, userID uuid.UUID, input Cr
 			DueDate:     dDate,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("failed to persist task: %w", err)
+			return fmt.Errorf("failed to persist task: %w", err)
 		}
 
 		for _, tagID := range input.TagIDs {
-			_ = s.repo.AddTagToTask(ctx, repository.AddTagToTaskParams{
+			_ = q.AddTagToTask(ctx, repository.AddTagToTaskParams{
 				TaskID: task.ID,
 				TagID:  tagID,
 			})
 		}
-		tags, _ = s.repo.GetTagsForTask(ctx, task.ID)
-		payloadBytes, _ := json.Marshal(s.mapTask(task, tags))
-		_, _ = s.repo.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
+
+		tags, _ = q.GetTagsForTask(ctx, task.ID)
+		payloadBytes, err := json.Marshal(s.mapTask(task, tags))
+		if err != nil {
+			return fmt.Errorf("failed to marshal outbox event payload: %w", err)
+		}
+
+		_, err = q.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
 			EventType:     "task.created",
 			AggregateType: "task",
 			AggregateID:   task.ID,
@@ -255,6 +219,13 @@ func (s *taskService) CreateTask(ctx context.Context, userID uuid.UUID, input Cr
 			ProjectID:     pID,
 			Payload:       payloadBytes,
 		})
+		if err != nil {
+			return fmt.Errorf("failed to insert outbox event: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	resp := s.mapTask(task, tags)
@@ -718,64 +689,16 @@ func (s *taskService) UpdateTask(ctx context.Context, userID uuid.UUID, taskID u
 		dDate = pgtype.Timestamptz{Time: *input.DueDate, Valid: true}
 	}
 
+	store, ok := s.repo.(repository.Store)
+	if !ok {
+		return nil, fmt.Errorf("task service requires repository.Store for transactional outbox")
+	}
+
 	var updated repository.Task
 	var tags []repository.Tag
-	if store, ok := s.repo.(repository.Store); ok {
-		err := store.WithTx(ctx, func(q repository.Querier) error {
-			var err error
-			updated, err = q.UpdateTask(ctx, repository.UpdateTaskParams{
-				ID:          taskID,
-				ProjectID:   pID,
-				AssigneeID:  aID,
-				Title:       title,
-				Description: description,
-				Status:      status,
-				Priority:    priority,
-				DueDate:     dDate,
-				Version:     input.Version,
-			})
-			if err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return ErrOptimisticLockConflict
-				}
-				return fmt.Errorf("failed to update task: %w", err)
-			}
-
-			if input.TagIDs != nil {
-				_ = q.ClearTaskTags(ctx, taskID)
-				for _, tagID := range input.TagIDs {
-					_ = q.AddTagToTask(ctx, repository.AddTagToTaskParams{
-						TaskID: taskID,
-						TagID:  tagID,
-					})
-				}
-			}
-
-			tags, _ = q.GetTagsForTask(ctx, taskID)
-			payloadBytes, err := json.Marshal(s.mapTask(updated, tags))
-			if err != nil {
-				return fmt.Errorf("failed to marshal outbox event payload: %w", err)
-			}
-
-			_, err = q.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
-				EventType:     "task.updated",
-				AggregateType: "task",
-				AggregateID:   taskID,
-				ActorID:       userID,
-				ProjectID:     updated.ProjectID,
-				Payload:       payloadBytes,
-			})
-			if err != nil {
-				return fmt.Errorf("failed to insert outbox event: %w", err)
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-	} else {
+	err = store.WithTx(ctx, func(q repository.Querier) error {
 		var err error
-		updated, err = s.repo.UpdateTask(ctx, repository.UpdateTaskParams{
+		updated, err = q.UpdateTask(ctx, repository.UpdateTaskParams{
 			ID:          taskID,
 			ProjectID:   pID,
 			AssigneeID:  aID,
@@ -788,19 +711,28 @@ func (s *taskService) UpdateTask(ctx context.Context, userID uuid.UUID, taskID u
 		})
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, ErrOptimisticLockConflict
+				return ErrOptimisticLockConflict
 			}
-			return nil, fmt.Errorf("failed to update task: %w", err)
+			return fmt.Errorf("failed to update task: %w", err)
 		}
 
-		// Update tags if provided
 		if input.TagIDs != nil {
-			_, _ = s.SetTaskTags(ctx, userID, taskID, input.TagIDs)
+			_ = q.ClearTaskTags(ctx, taskID)
+			for _, tagID := range input.TagIDs {
+				_ = q.AddTagToTask(ctx, repository.AddTagToTaskParams{
+					TaskID: taskID,
+					TagID:  tagID,
+				})
+			}
 		}
 
-		tags, _ = s.repo.GetTagsForTask(ctx, taskID)
-		payloadBytes, _ := json.Marshal(s.mapTask(updated, tags))
-		_, _ = s.repo.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
+		tags, _ = q.GetTagsForTask(ctx, taskID)
+		payloadBytes, err := json.Marshal(s.mapTask(updated, tags))
+		if err != nil {
+			return fmt.Errorf("failed to marshal outbox event payload: %w", err)
+		}
+
+		_, err = q.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
 			EventType:     "task.updated",
 			AggregateType: "task",
 			AggregateID:   taskID,
@@ -808,6 +740,13 @@ func (s *taskService) UpdateTask(ctx context.Context, userID uuid.UUID, taskID u
 			ProjectID:     updated.ProjectID,
 			Payload:       payloadBytes,
 		})
+		if err != nil {
+			return fmt.Errorf("failed to insert outbox event: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	resp := s.mapTask(updated, tags)
@@ -842,39 +781,22 @@ func (s *taskService) DeleteTask(ctx context.Context, userID uuid.UUID, taskID u
 		return ErrInsufficientProjectRole
 	}
 
-	if store, ok := s.repo.(repository.Store); ok {
-		err := store.WithTx(ctx, func(q repository.Querier) error {
-			if err := q.SoftDeleteTask(ctx, taskID); err != nil {
-				return fmt.Errorf("failed to delete task: %w", err)
-			}
+	store, ok := s.repo.(repository.Store)
+	if !ok {
+		return fmt.Errorf("task service requires repository.Store for transactional outbox")
+	}
 
-			payloadBytes, err := json.Marshal(map[string]any{"task_id": taskID})
-			if err != nil {
-				return fmt.Errorf("failed to marshal outbox event payload: %w", err)
-			}
-
-			_, err = q.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
-				EventType:     "task.deleted",
-				AggregateType: "task",
-				AggregateID:   taskID,
-				ActorID:       userID,
-				ProjectID:     existing.ProjectID,
-				Payload:       payloadBytes,
-			})
-			if err != nil {
-				return fmt.Errorf("failed to insert outbox event: %w", err)
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-	} else {
-		if err := s.repo.SoftDeleteTask(ctx, taskID); err != nil {
+	err = store.WithTx(ctx, func(q repository.Querier) error {
+		if err := q.SoftDeleteTask(ctx, taskID); err != nil {
 			return fmt.Errorf("failed to delete task: %w", err)
 		}
-		payloadBytes, _ := json.Marshal(map[string]any{"task_id": taskID})
-		_, _ = s.repo.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
+
+		payloadBytes, err := json.Marshal(map[string]any{"task_id": taskID})
+		if err != nil {
+			return fmt.Errorf("failed to marshal outbox event payload: %w", err)
+		}
+
+		_, err = q.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
 			EventType:     "task.deleted",
 			AggregateType: "task",
 			AggregateID:   taskID,
@@ -882,6 +804,13 @@ func (s *taskService) DeleteTask(ctx context.Context, userID uuid.UUID, taskID u
 			ProjectID:     existing.ProjectID,
 			Payload:       payloadBytes,
 		})
+		if err != nil {
+			return fmt.Errorf("failed to insert outbox event: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 
 	return nil
