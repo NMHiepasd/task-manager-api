@@ -61,9 +61,8 @@ type UpdateWebhookRequest struct {
 	IsActive *bool    `json:"is_active"`
 }
 
-// WebhookService defines methods for managing webhook subscriptions and dispatching events.
+// WebhookService defines methods for managing webhook subscriptions.
 type WebhookService interface {
-	EventDispatcher
 	CreateWebhook(ctx context.Context, userID uuid.UUID, req CreateWebhookRequest) (*WebhookResponse, error)
 	ListWebhooks(ctx context.Context, userID uuid.UUID, projectID *uuid.UUID) ([]WebhookResponse, error)
 	GetWebhook(ctx context.Context, userID, webhookID uuid.UUID) (*WebhookResponse, error)
@@ -71,16 +70,6 @@ type WebhookService interface {
 	DeleteWebhook(ctx context.Context, userID, webhookID uuid.UUID) error
 	TriggerTestPing(ctx context.Context, userID, webhookID uuid.UUID) error
 	ListDeliveries(ctx context.Context, userID, webhookID uuid.UUID, limit, offset int32) ([]WebhookDeliveryResponse, error)
-}
-
-// EventDispatcher defines an interface for publishing system events to webhooks.
-type EventDispatcher interface {
-	DispatchEvent(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID, eventType string, data any) error
-}
-
-// EventDispatchable is implemented by services capable of dispatching webhook events.
-type EventDispatchable interface {
-	SetEventDispatcher(dispatcher EventDispatcher)
 }
 
 type webhookService struct {
@@ -407,51 +396,6 @@ func (s *webhookService) ListDeliveries(ctx context.Context, userID, webhookID u
 		})
 	}
 	return result, nil
-}
-
-// DispatchEvent finds matching active webhooks and asynchronously enqueues delivery tasks.
-func (s *webhookService) DispatchEvent(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID, eventType string, data any) error {
-	if s.distributor == nil {
-		return nil
-	}
-
-	var projectUUID pgtype.UUID
-	if projectID != nil {
-		projectUUID = pgtype.UUID{Bytes: *projectID, Valid: true}
-	}
-
-	webhooks, err := s.queries.ListActiveWebhooksForEvent(ctx, repository.ListActiveWebhooksForEventParams{
-		UserID:    actorID,
-		ProjectID: projectUUID,
-		EventType: eventType,
-	})
-	if err != nil || len(webhooks) == 0 {
-		return nil
-	}
-
-	for _, wh := range webhooks {
-		deliveryID := uuid.New()
-		envelopeBytes, err := json.Marshal(map[string]any{
-			"id":        deliveryID.String(),
-			"event":     eventType,
-			"timestamp": time.Now().UTC().Format(time.RFC3339),
-			"actor_id":  actorID.String(),
-			"data":      data,
-		})
-		if err != nil {
-			return fmt.Errorf("failed to marshal webhook event envelope: %w", err)
-		}
-
-		_ = s.distributor.DistributeSendWebhook(ctx, worker.SendWebhookPayload{
-			DeliveryID: deliveryID,
-			WebhookID:  wh.ID,
-			TargetURL:  wh.Url,
-			EventType:  eventType,
-			Payload:    envelopeBytes,
-		})
-	}
-
-	return nil
 }
 
 func (s *webhookService) authorizeWebhookAccess(ctx context.Context, userID uuid.UUID, wh repository.Webhook) error {

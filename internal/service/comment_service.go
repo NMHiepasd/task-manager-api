@@ -59,13 +59,7 @@ type CommentService interface {
 }
 
 type commentService struct {
-	repo       repository.Querier
-	dispatcher EventDispatcher
-}
-
-// SetEventDispatcher registers an event dispatcher for webhook notifications.
-func (s *commentService) SetEventDispatcher(dispatcher EventDispatcher) {
-	s.dispatcher = dispatcher
+	repo repository.Querier
 }
 
 // NewCommentService constructs a new CommentService.

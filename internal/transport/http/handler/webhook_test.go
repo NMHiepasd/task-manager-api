@@ -27,7 +27,6 @@ type mockWebhookService struct {
 	deleteWebhookFn   func(ctx context.Context, userID, webhookID uuid.UUID) error
 	triggerTestPingFn func(ctx context.Context, userID, webhookID uuid.UUID) error
 	listDeliveriesFn  func(ctx context.Context, userID, webhookID uuid.UUID, limit, offset int32) ([]service.WebhookDeliveryResponse, error)
-	dispatchEventFn   func(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID, eventType string, data any) error
 }
 
 func (m *mockWebhookService) CreateWebhook(ctx context.Context, userID uuid.UUID, req service.CreateWebhookRequest) (*service.WebhookResponse, error) {
@@ -77,13 +76,6 @@ func (m *mockWebhookService) ListDeliveries(ctx context.Context, userID, webhook
 		return m.listDeliveriesFn(ctx, userID, webhookID, limit, offset)
 	}
 	return nil, nil
-}
-
-func (m *mockWebhookService) DispatchEvent(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID, eventType string, data any) error {
-	if m.dispatchEventFn != nil {
-		return m.dispatchEventFn(ctx, actorID, projectID, eventType, data)
-	}
-	return nil
 }
 
 func setupWebhookRouter(handler *WebhookHandler, authUserID uuid.UUID) *gin.Engine {

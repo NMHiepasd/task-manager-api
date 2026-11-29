@@ -107,13 +107,7 @@ type attachmentService struct {
 	maxUploadSizeBytes    int64
 	maxAttachmentsPerTask int64
 	maxUserStorageBytes   int64
-	dispatcher            EventDispatcher
 	distributor           worker.TaskDistributor
-}
-
-// SetEventDispatcher registers an event dispatcher for webhook notifications.
-func (s *attachmentService) SetEventDispatcher(dispatcher EventDispatcher) {
-	s.dispatcher = dispatcher
 }
 
 // SetTaskDistributor registers a background task distributor for orphan object cleanup retries.

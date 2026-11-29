@@ -110,13 +110,7 @@ type TaskService interface {
 }
 
 type taskService struct {
-	repo       repository.Querier
-	dispatcher EventDispatcher
-}
-
-// SetEventDispatcher registers an event dispatcher for webhook notifications.
-func (s *taskService) SetEventDispatcher(dispatcher EventDispatcher) {
-	s.dispatcher = dispatcher
+	repo repository.Querier
 }
 
 // NewTaskService constructs a new TaskService.

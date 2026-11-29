@@ -226,15 +226,6 @@ func main() {
 		log.Warn("Webhook encryption key ring unavailable; stored secrets will not be encrypted", "error", err)
 	}
 	webhookService := service.NewWebhookService(store, taskDistributor, cfg.AllowLocalWebhooks || cfg.WebhookAllowPrivateHosts, webhookKeyRing)
-	if d, ok := taskService.(service.EventDispatchable); ok {
-		d.SetEventDispatcher(webhookService)
-	}
-	if d, ok := commentService.(service.EventDispatchable); ok {
-		d.SetEventDispatcher(webhookService)
-	}
-	if d, ok := attachmentService.(service.EventDispatchable); ok {
-		d.SetEventDispatcher(webhookService)
-	}
 	if taskDistributor != nil {
 		if d, ok := attachmentService.(interface{ SetTaskDistributor(worker.TaskDistributor) }); ok {
 			d.SetTaskDistributor(taskDistributor)

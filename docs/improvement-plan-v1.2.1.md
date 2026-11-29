@@ -239,8 +239,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/service/webhook_service.go`, mock liên quan, test.
 
-- [ ] Xóa `DispatchEvent` (không còn nơi gọi) khỏi interface, implementation và mock
-- [ ] Chạy golangci-lint bật `unused`, chỉ xóa phần chắc chắn không dùng
+- [x] Xóa `DispatchEvent` (không còn nơi gọi) khỏi interface, implementation và mock
+- [x] Chạy golangci-lint bật `unused`, chỉ xóa phần chắc chắn không dùng
 
 **Xong khi:** lint và test xanh, hành vi không đổi.
 
