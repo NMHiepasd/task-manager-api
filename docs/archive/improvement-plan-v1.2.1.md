@@ -298,21 +298,21 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `CHANGELOG.md`, `README.md`, `docs/RELEASE_NOTES_v1.2.1.md`, `docs/archive/`.
 
-- [ ] Quyết định: không tag v1.2.0 vì chứa lỗi chưa sửa; ghi chú trong CHANGELOG rằng v1.2.0 chưa từng được phát hành và nội dung được gộp vào v1.2.1
-- [ ] Release notes v1.2.1: Fixed (outbox giao trùng, bộ đếm khóa tài khoản, giải mã secret), Added (key ring, công cụ mã hóa dữ liệu cũ, endpoint admin, audit log), Security
-- [ ] README cập nhật tag mẫu và các biến env mới
-- [ ] Chuyển tài liệu kế hoạch này vào `docs/archive/` khi xong
-- [ ] Agent chỉ chuẩn bị; người dùng tự tag `v1.2.1` sau khi CI xanh và smoke test đạt, rồi tạo GitHub Release
+- [x] Quyết định: không tag v1.2.0 vì chứa lỗi chưa sửa; ghi chú trong CHANGELOG rằng v1.2.0 chưa từng được phát hành và nội dung được gộp vào v1.2.1
+- [x] Release notes v1.2.1: Fixed (outbox giao trùng, bộ đếm khóa tài khoản, giải mã secret), Added (key ring, công cụ mã hóa dữ liệu cũ, endpoint admin, audit log), Security
+- [x] README cập nhật tag mẫu và các biến env mới
+- [x] Chuyển tài liệu kế hoạch này vào `docs/archive/` khi xong
+- [x] Agent chỉ chuẩn bị; người dùng tự tag `v1.2.1` sau khi CI xanh và smoke test đạt, rồi tạo GitHub Release
 
 **Xong khi:** README khớp với code, không có tag cũ nào bị dời.
 
 ## Định nghĩa hoàn thành v1.2.1
 
-- [ ] Hai relay chạy song song không giao trùng, có test integration và smoke hai replica
-- [ ] Bộ đếm khóa tài khoản hoạt động đúng như ADR, phản hồi đăng nhập không lộ email
-- [ ] Không còn đường ký webhook bằng ciphertext; secret cũ đã được mã hóa; có runbook xoay khóa
-- [ ] Mọi quyền trong `RolePermissions` có endpoint thật hoặc đã bị xóa; admin tạo và mở khóa được, auditor đọc được audit log
-- [ ] Smoke test Bash và PowerShell tương đương, có kết quả thật cho bản này
+- [x] Hai relay chạy song song không giao trùng, có test integration và smoke hai replica
+- [x] Bộ đếm khóa tài khoản hoạt động đúng như ADR, phản hồi đăng nhập không lộ email
+- [x] Không còn đường ký webhook bằng ciphertext; secret cũ đã được mã hóa; có runbook xoay khóa
+- [x] Mọi quyền trong `RolePermissions` có endpoint thật hoặc đã bị xóa; admin tạo và mở khóa được, auditor đọc được audit log
+- [x] Smoke test Bash và PowerShell tương đương, có kết quả thật cho bản này
 - [ ] CI xanh trên tag `v1.2.1`, image `1.2.1` có trên GHCR
 
 ## Ngoài phạm vi (để sau)

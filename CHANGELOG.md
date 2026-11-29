@@ -11,7 +11,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.2.0] - 2026-11-27
+## [1.2.1] - 2026-11-29
+
+> **Release Note:** `v1.2.0` was never released as a production release because pre-release hardening uncovered outbox duplicate-delivery, lockout counter/enumeration, and webhook secret decryption issues. All `v1.2.0` work is consolidated and fixed in `v1.2.1`.
+
+### Fixed
+- **Outbox Multi-Replica Deduplication (`000012_outbox_claim_lease`, Task P1–P5)**:
+  - Replaced non-atomic `FetchPendingOutboxEvents` + separate status update with atomic `ClaimOutboxEvents` (`status = 'processing'`, `processing_started_at = NOW()`, `FOR UPDATE SKIP LOCKED`), eliminating duplicate deliveries across concurrent API replicas.
+  - Added automatic stale-lease reclamation (`ReclaimStaleOutboxEvents`) after `OUTBOX_LEASE_SECONDS` and verified with two-replica integration and smoke tests.
+- **Account Lockout Counter & Anti-Enumeration ([ADR-0022](docs/adr/0022-login-response-and-lockout-abuse.md), Task Q1–Q3b)**:
+  - Fixed `RecordFailedLogin` SQL to reset the counter when `last_failed_login_at` falls outside `AUTH_LOCKOUT_WINDOW` or after an expired lockout, using configurable `AUTH_LOCKOUT_THRESHOLD`, `AUTH_LOCKOUT_DURATION`, and `AUTH_LOCKOUT_WINDOW`.
+  - Replaced distinct `423 Locked` login responses with uniform `401 Unauthorized` across nonexistent emails, wrong passwords, and locked accounts, paired with structured security logs and `dummyHash` timing equalization.
+- **Webhook Secret Decryption & Ciphertext Signing Guard (Task R1)**:
+  - Removed silent fallback that could sign webhooks with raw `enc:v1:` ciphertext on decryption failure; delivery now fails explicitly if decryption fails, and legacy plaintext secrets are blocked unless `WEBHOOK_ALLOW_LEGACY_PLAINTEXT=true`.
+- **Transactional Consistency & Dead Code Removal (Task T1–T3)**:
+  - Removed unused `DispatchEvent` / `EventDispatcher` dead code and eliminated all non-transactional fallback `else` branches in `TaskService`, `CommentService`, `AttachmentService`, and `ProjectService`.
+
+### Added
+- **Webhook Encryption Key Ring & Key Rotation (Task R2–R4)**:
+  - Added `pkg/crypto.KeyRing` supporting multiple named keys (`WEBHOOK_ENCRYPTION_KEYS`, `WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID`) with `enc:v1:<keyID>:<nonce>:<ciphertext>` format and webhook ID as AES-GCM AAD.
+  - Added `cmd/tools/encrypt-webhook-secrets` CLI (`--dry-run`, `--batch-size`, `--rotate-to <keyID>`) and zero-downtime key rotation runbook ([`docs/runbooks/webhook-key-rotation.md`](docs/runbooks/webhook-key-rotation.md)).
+- **Minimal RBAC Administration & Audit Logs (`000013_audit_logs`, [ADR-0023](docs/adr/0023-admin-auditor-scope.md), Task S1–S5)**:
+  - Added `cmd/tools/create-admin --email <email>` CLI for out-of-band admin bootstrapping (without password CLI flags).
+  - Added `PATCH /api/v1/admin/users/:id/role` (last-admin protection + refresh token revocation), `POST /api/v1/admin/users/:id/unlock`, and keyset-paginated `GET /api/v1/admin/audit/events` (`admin` and `auditor` read-only).
+  - Wired all `domain.RolePermissions` capabilities to real HTTP routes and removed unused `users:read`.
+- **Extended Production Smoke & Race-Checked Integration CI (Task T4, U1–U2)**:
+  - Unified Bash (`scripts/smoke-prod.sh`) and PowerShell (`scripts/smoke-prod.ps1`) smoke suites across 11 checks (including uniform 401 lockout, `enc:v1:` DB verification, and `--scale api=2` outbox deduplication).
+  - Enabled `-race` on CI integration tests (`go test -v -tags=integration -race -timeout 240s ./...`).
+
+### Security
+- Enforced `WEBHOOK_ENCRYPTION_KEY` or `WEBHOOK_ENCRYPTION_KEYS` requirement in non-test environments (`Config.Validate`).
+- Enforced strict Separation of Duties in ADR-0023: `admin` has no cross-user task/project bypass, and `auditor` is strictly read-only on audit logs, system metrics, and webhook delivery inspection.
+
+---
+
+## [1.2.0] - 2026-11-27 *(Unreleased — consolidated into 1.2.1)*
 
 ### Security
 - **AES-256-GCM Webhook Secret Encryption ([ADR-0020](docs/adr/0020-transactional-outbox-pattern.md))**:

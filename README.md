@@ -296,7 +296,7 @@ cp .env.example .env
 
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
-| `IMAGE_TAG` | *(required in prod)* | Application container version tag (e.g. `1.1.1`). Enforced with `${IMAGE_TAG:?}` in `docker-compose.prod.yml` |
+| `IMAGE_TAG` | *(required in prod)* | Application container version tag (e.g. `1.2.1`). Enforced with `${IMAGE_TAG:?}` in `docker-compose.prod.yml` |
 | `IMAGE_NAME` | `ghcr.io/nmhiepasd/task-manager-api` | Container registry image repository name |
 | `APP_PORT` | `8080` | Server listening port |
 | `APP_ENV` | `development` | Environment (`development`, `staging`, `production`) |
