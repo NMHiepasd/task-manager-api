@@ -329,6 +329,14 @@ func (m *mockQuerierWithHooks) UpdateUserRole(context.Context, repository.Update
 	return repository.User{}, nil
 }
 
+func (m *mockQuerierWithHooks) CreateAuditLog(context.Context, repository.CreateAuditLogParams) (repository.AuditLog, error) {
+	return repository.AuditLog{}, nil
+}
+
+func (m *mockQuerierWithHooks) ListAuditLogsKeyset(context.Context, repository.ListAuditLogsKeysetParams) ([]repository.AuditLog, error) {
+	return nil, nil
+}
+
 func (m *mockQuerierWithHooks) AddProjectMember(context.Context, repository.AddProjectMemberParams) (repository.ProjectMember, error) {
 	return repository.ProjectMember{}, nil
 }

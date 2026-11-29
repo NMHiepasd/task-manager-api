@@ -187,6 +187,14 @@ func (m *mockQuerier) UpdateUserRole(context.Context, repository.UpdateUserRoleP
 	return repository.User{}, nil
 }
 
+func (m *mockQuerier) CreateAuditLog(context.Context, repository.CreateAuditLogParams) (repository.AuditLog, error) {
+	return repository.AuditLog{}, nil
+}
+
+func (m *mockQuerier) ListAuditLogsKeyset(context.Context, repository.ListAuditLogsKeysetParams) ([]repository.AuditLog, error) {
+	return nil, nil
+}
+
 func (m *mockQuerier) CreateIdempotencyKey(context.Context, repository.CreateIdempotencyKeyParams) error {
 	return nil
 }

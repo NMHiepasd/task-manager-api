@@ -21,6 +21,8 @@ type mockAdminQuerier struct {
 	updateUserRoleFn              func(ctx context.Context, arg repository.UpdateUserRoleParams) (repository.User, error)
 	revokeAllUserRefreshTokensFn  func(ctx context.Context, userID uuid.UUID) error
 	resetFailedLoginFn            func(ctx context.Context, id uuid.UUID) error
+	createAuditLogFn              func(ctx context.Context, arg repository.CreateAuditLogParams) (repository.AuditLog, error)
+	listAuditLogsKeysetFn         func(ctx context.Context, arg repository.ListAuditLogsKeysetParams) ([]repository.AuditLog, error)
 }
 
 func (m *mockAdminQuerier) GetUserByIDForUpdate(ctx context.Context, id uuid.UUID) (repository.User, error) {
@@ -56,6 +58,20 @@ func (m *mockAdminQuerier) ResetFailedLogin(ctx context.Context, id uuid.UUID) e
 		return m.resetFailedLoginFn(ctx, id)
 	}
 	return nil
+}
+
+func (m *mockAdminQuerier) CreateAuditLog(ctx context.Context, arg repository.CreateAuditLogParams) (repository.AuditLog, error) {
+	if m.createAuditLogFn != nil {
+		return m.createAuditLogFn(ctx, arg)
+	}
+	return repository.AuditLog{}, nil
+}
+
+func (m *mockAdminQuerier) ListAuditLogsKeyset(ctx context.Context, arg repository.ListAuditLogsKeysetParams) ([]repository.AuditLog, error) {
+	if m.listAuditLogsKeysetFn != nil {
+		return m.listAuditLogsKeysetFn(ctx, arg)
+	}
+	return nil, nil
 }
 
 type mockAdminStore struct {
@@ -265,4 +281,48 @@ func TestAdminService_UnlockUser_ResetsFailedLogin(t *testing.T) {
 	assert.True(t, resetCalled)
 	assert.Equal(t, targetID, resp.ID)
 	assert.Equal(t, "locked@example.com", resp.Email)
+}
+
+func TestAdminService_ListAuditEvents_KeysetAndInvalidCursor(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	id1 := uuid.New()
+	id2 := uuid.New()
+	actorID := uuid.New()
+	targetID := uuid.New()
+
+	q := &mockAdminQuerier{
+		mockQuerier: &mockQuerier{},
+		listAuditLogsKeysetFn: func(_ context.Context, arg repository.ListAuditLogsKeysetParams) ([]repository.AuditLog, error) {
+			assert.Equal(t, int32(2), arg.Limit)
+			return []repository.AuditLog{
+				{
+					ID:        id1,
+					ActorID:   actorID,
+					Action:    AuditActionUserUnlocked,
+					TargetID:  targetID,
+					Metadata:  []byte(`{"previous_failed_attempts":5}`),
+					CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+				},
+				{
+					ID:        id2,
+					ActorID:   actorID,
+					Action:    AuditActionUserRoleUpdated,
+					TargetID:  targetID,
+					Metadata:  []byte(`{"old_role":"user","new_role":"auditor"}`),
+					CreatedAt: pgtype.Timestamptz{Time: now.Add(-time.Second), Valid: true},
+				},
+			}, nil
+		},
+	}
+	svc := NewAdminService(&mockAdminStore{mockAdminQuerier: q})
+
+	resp, err := svc.ListAuditEvents(context.Background(), ListAuditEventsFilter{Limit: 1})
+	require.NoError(t, err)
+	assert.True(t, resp.HasMore)
+	assert.NotEmpty(t, resp.NextCursor)
+	require.Len(t, resp.Items, 1)
+	assert.Equal(t, id1, resp.Items[0].ID)
+
+	_, err = svc.ListAuditEvents(context.Background(), ListAuditEventsFilter{Cursor: "not-valid-base64!"})
+	require.ErrorIs(t, err, domain.ErrValidation)
 }
