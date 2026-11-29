@@ -185,10 +185,10 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docs/adr/0023-admin-auditor-scope.md`, cập nhật `docs/adr/0021-account-lockout-and-advanced-rbac.md`.
 
-- [ ] Admin được làm gì (đổi role, mở khóa, xem audit) và có truy cập dữ liệu task của người khác hay không (khuyến nghị: không)
-- [ ] Auditor chỉ đọc: audit log và metrics hệ thống
-- [ ] Cách tạo admin đầu tiên (CLI, không qua API công khai) và quy tắc không hạ admin cuối cùng
-- [ ] Ma trận quyền ánh xạ tới endpoint; mỗi hằng số quyền không dùng phải được gán endpoint hoặc bị xóa
+- [x] Admin được làm gì (đổi role, mở khóa, xem audit) và có truy cập dữ liệu task của người khác hay không (khuyến nghị: không)
+- [x] Auditor chỉ đọc: audit log và metrics hệ thống
+- [x] Cách tạo admin đầu tiên (CLI, không qua API công khai) và quy tắc không hạ admin cuối cùng
+- [x] Ma trận quyền ánh xạ tới endpoint; mỗi hằng số quyền không dùng phải được gán endpoint hoặc bị xóa
 
 **Xong khi:** chỉ có tài liệu.
 

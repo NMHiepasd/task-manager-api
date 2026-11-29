@@ -119,14 +119,17 @@ When an account is locked, the API responds with HTTP status code `423 Locked`:
 ### Part 2: Advanced RBAC Specification
 
 #### 1. System Roles Hierarchy & Definitions
+> **Refinement Note:** See [ADR 0023: Admin and Auditor Scope, Bootstrapping, and Endpoint Permission Matrix](0023-admin-auditor-scope.md) for the authoritative admin/auditor operational boundaries, CLI-only admin bootstrapping, last-admin protection, and exact endpoint-to-permission mappings.
+
 The system distinguishes three global roles defined in `users.role`:
 
-1. **`admin`**: System administrator.
-   - Full control over system configurations, user provisioning, role assignments, audit logs, and operational metrics.
+1. **`admin`**: System operator / administrator.
+   - Manages user roles (`PATCH /api/v1/admin/users/:id/role`), unlocks locked accounts (`POST /api/v1/admin/users/:id/unlock`), and reads audit logs (`GET /api/v1/admin/audit/events`) and operational metrics (`GET /api/v1/system/metrics`).
+   - **No cross-user task bypass**: Does not gain implicit access to other users' personal tasks, private projects, comments, or attachments; workspace access follows the same `authz.Can(...)` and project membership rules as `user`.
 2. **`auditor`**: Compliance and security inspector.
-   - Read-only access to audit logs, Prometheus metrics (`/metrics`), system health, and webhook delivery logs.
-   - **Zero write privileges**: Prohibited from modifying any data, updating user roles, or triggering business mutations.
-   - Prohibited from reading private user tasks, personal attachments, or project board contents (strictly separation of duty).
+   - Read-only access to audit logs (`GET /api/v1/admin/audit/events`), Prometheus metrics (`GET /api/v1/system/metrics`), system health, and webhook delivery logs (`GET /api/v1/webhooks*`).
+   - **Zero write privileges**: Prohibited from modifying any data, updating user roles, unlocking accounts, or triggering business mutations.
+   - Prohibited from reading private user tasks, personal attachments, or project board contents (strict Separation of Duties).
 3. **`user`**: Standard authenticated member.
    - Can manage own tasks, projects, comments, personal webhooks, and attachments.
    - Access to collaborative projects governed by Project RBAC (`owner`, `editor`, `viewer`).
@@ -160,14 +163,14 @@ Task Manager API enforces a two-tier authorization model:
 
 | Capability / Resource Scope | Action | `admin` | `auditor` | `user` |
 | :--- | :--- | :---: | :---: | :---: |
-| **System Metrics** (`/metrics`) | Read | :white_check_mark: | :white_check_mark: | :x: |
+| **System Metrics** (`/api/v1/system/metrics`) | Read | :white_check_mark: | :white_check_mark: | :x: |
 | **Health & Readiness** (`/healthz`, `/readyz`) | Read | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| **User Directory** (`/api/v1/users`) | Read | :white_check_mark: | :white_check_mark: | :x: |
-| **User Management** (Role update, lock/unlock) | Write | :white_check_mark: | :x: | :x: |
-| **Audit Logs / Activity Trail** | Read | :white_check_mark: | :white_check_mark: | :x: |
-| **Webhook Deliveries Inspection** | Read | :white_check_mark: | :white_check_mark: | Own Only |
-| **Webhook Endpoints Management** | Write | :white_check_mark: | :x: | Own Only |
-| **Projects & Tasks Execution** | Create / Edit / Delete | Own / Manage | :x: | Member Role |
+| **Own Profile** (`/api/v1/users/me`) | Read | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| **User Management** (`PATCH /api/v1/admin/users/:id/role`, `POST /api/v1/admin/users/:id/unlock`) | Write | :white_check_mark: | :x: | :x: |
+| **Audit Logs / Activity Trail** (`GET /api/v1/admin/audit/events`) | Read | :white_check_mark: | :white_check_mark: | :x: |
+| **Webhook Deliveries Inspection** (`GET /api/v1/webhooks*`) | Read | Own / Member | :white_check_mark: (Read-Only) | Own / Member |
+| **Webhook Endpoints Management** | Write | Own / Member | :x: | Own / Member |
+| **Projects & Tasks Execution** | Create / Edit / Delete | Own / Member | :x: | Member Role |
 | **Task Viewing (Personal / Workspace)** | Read | Own / Member | :x: | Member Role |
 | **Comments & Attachments** | Read / Write | Own / Member | :x: | Member Role |
 
