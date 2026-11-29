@@ -64,9 +64,21 @@ func TestIntegration_AdminUnlockUser_AllowsRelogin(t *testing.T) {
 	assert.Equal(t, int32(5), dbUser.FailedLoginAttempts)
 	assert.True(t, dbUser.LockedUntil.Valid)
 
+	// Create a real admin user so audit_logs.actor_id foreign key is satisfied
+	adminReg, err := authSvc.Register(ctx, service.RegisterInput{
+		Email:    "unlock-admin-" + uuid.New().String()[:8] + "@example.com",
+		Password: password,
+		FullName: "Unlock Admin",
+	})
+	require.NoError(t, err)
+	_, err = testStore.UpdateUserRole(ctx, repository.UpdateUserRoleParams{
+		ID:   adminReg.User.ID,
+		Role: domain.RoleAdmin,
+	})
+	require.NoError(t, err)
+
 	// Admin unlocks the user
-	adminID := uuid.New()
-	unlockResp, err := adminSvc.UnlockUser(ctx, adminID, targetID)
+	unlockResp, err := adminSvc.UnlockUser(ctx, adminReg.User.ID, targetID)
 	require.NoError(t, err)
 	assert.Equal(t, targetID, unlockResp.ID)
 	assert.Equal(t, domain.RoleUser, unlockResp.Role)
