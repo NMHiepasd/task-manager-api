@@ -53,6 +53,10 @@ func (s *stubAdminService) UnlockUser(ctx context.Context, actorID, targetUserID
 	}, nil
 }
 
+func (s *stubAdminService) ListAuditEvents(context.Context, service.ListAuditEventsFilter) (*service.PaginatedAuditEventsResponse, error) {
+	return &service.PaginatedAuditEventsResponse{Items: []service.AuditEventResponse{}}, nil
+}
+
 type stubUserService struct{}
 
 func (s *stubUserService) GetProfile(context.Context, uuid.UUID) (*service.UserResponse, error) {
@@ -166,6 +170,17 @@ func TestRouter_RoleEndpointMatrix(t *testing.T) {
 				"":                 http.StatusUnauthorized,
 				domain.RoleUser:    http.StatusForbidden,
 				domain.RoleAuditor: http.StatusForbidden,
+				domain.RoleAdmin:   http.StatusOK,
+			},
+		},
+		{
+			name:   "GET /api/v1/admin/audit/events",
+			method: http.MethodGet,
+			path:   "/api/v1/admin/audit/events",
+			expectedStatus: map[string]int{
+				"":                 http.StatusUnauthorized,
+				domain.RoleUser:    http.StatusForbidden,
+				domain.RoleAuditor: http.StatusOK,
 				domain.RoleAdmin:   http.StatusOK,
 			},
 		},

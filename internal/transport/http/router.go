@@ -332,6 +332,7 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			{
 				adminGroup.PATCH("/users/:id/role", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UpdateUserRole)
 				adminGroup.POST("/users/:id/unlock", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UnlockUser)
+				adminGroup.GET("/audit/events", middleware.RequirePermission(domain.PermissionAuditRead), adminHandler.ListAuditEvents)
 			}
 		}
 	}

@@ -217,10 +217,10 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `migrations/000013_audit_logs.up.sql` và `.down.sql`, `queries/audit_logs.sql`, `internal/service/admin_service.go`, handler, test.
 
-- [ ] Bảng `audit_logs` (actor, action, target, metadata, created\_at)
-- [ ] Ghi log cho đổi role và mở khóa
-- [ ] `GET /api/v1/admin/audit/events` cho admin và auditor, phân trang keyset
-- [ ] Test: auditor đọc được, không thực hiện được hành động ghi
+- [x] Bảng `audit_logs` (actor, action, target, metadata, created\_at)
+- [x] Ghi log cho đổi role và mở khóa
+- [x] `GET /api/v1/admin/audit/events` cho admin và auditor, phân trang keyset
+- [x] Test: auditor đọc được, không thực hiện được hành động ghi
 
 **Xong khi:** test integration xanh.
 
