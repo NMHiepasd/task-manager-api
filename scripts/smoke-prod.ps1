@@ -310,16 +310,22 @@ try {
         param([string]$Sql)
         $dbUser = if ($env:DB_USER) { $env:DB_USER } else { "postgres" }
         $dbName = if ($env:DB_NAME) { $env:DB_NAME } else { "task_manager" }
-        if (Get-Command docker -ErrorAction SilentlyContinue) {
-            $runningDb = docker compose -f docker-compose.prod.yml ps --status running db -q 2>$null
-            if ($runningDb) {
-                return (docker compose -f docker-compose.prod.yml exec -T db psql -U $dbUser -d $dbName -t -A -c $Sql 2>$null)
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            if (Get-Command docker -ErrorAction SilentlyContinue) {
+                $runningDb = docker compose -f docker-compose.prod.yml ps --status running db -q 2>$null
+                if ($runningDb) {
+                    return (docker compose -f docker-compose.prod.yml exec -T db psql -U $dbUser -d $dbName -t -A -c $Sql 2>$null)
+                }
             }
+            if ((Get-Command psql -ErrorAction SilentlyContinue) -and $env:DATABASE_URL) {
+                return (psql $env:DATABASE_URL -t -A -c $Sql 2>$null)
+            }
+            return $null
+        } finally {
+            $ErrorActionPreference = $prevEAP
         }
-        if ((Get-Command psql -ErrorAction SilentlyContinue) -and $env:DATABASE_URL) {
-            return (psql $env:DATABASE_URL -t -A -c $Sql 2>$null)
-        }
-        return $null
     }
 
     # --------------------------------------------------------------------------
@@ -343,12 +349,26 @@ try {
     Write-Host -NoNewline "[10/11] Verifying 2-replica API outbox deduplication (--scale api=2)... "
     $hasComposeDb = $false
     if ((Get-Command docker -ErrorAction SilentlyContinue) -and $env:SMOKE_SKIP_SCALE -ne "true") {
-        $runningDb = docker compose -f docker-compose.prod.yml ps --status running db -q 2>$null
-        if ($runningDb) { $hasComposeDb = $true }
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $runningDb = docker compose -f docker-compose.prod.yml ps --status running db -q 2>$null
+            if ($runningDb) { $hasComposeDb = $true }
+        } finally {
+            $ErrorActionPreference = $prevEAP
+        }
     }
     if ($hasComposeDb) {
         $beforeCount = [int]((Invoke-ProdSql -Sql "SELECT COUNT(*) FROM webhook_deliveries WHERE webhook_id = '$webhookId' AND event_type = 'task.created';") | Out-String).Trim()
-        docker compose -f docker-compose.prod.yml up -d --scale api=2 --no-recreate *> $null
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            docker compose -f docker-compose.prod.yml up -d --scale api=2 --no-recreate 2>&1 | Out-Null
+            $scaleExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEAP
+        }
+        if ($scaleExit -ne 0) { throw "Failed to scale api=2 via docker compose (exit $scaleExit)" }
         Start-Sleep -Seconds 3
 
         $replicaTaskOut = Join-Path $TempDir "replica_task.json"
