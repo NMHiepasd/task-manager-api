@@ -289,8 +289,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `.github/workflows/ci.yml`.
 
-- [ ] Job integration chạy `-race` cho các test outbox và migration 000012, 000013 (up và down)
-- [ ] Giữ ngưỡng coverage hiện có; govulncheck, trivy, gitleaks không đổi
+- [x] Job integration chạy `-race` cho các test outbox và migration 000012, 000013 (up và down)
+- [x] Giữ ngưỡng coverage hiện có; govulncheck, trivy, gitleaks không đổi
 
 **Xong khi:** CI xanh trên nhánh.
 
