@@ -281,7 +281,7 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 - [x] Bước khóa tài khoản: sai mật khẩu nhiều lần, kiểm tra phản hồi theo ADR-0022, sau đó hết hạn hoặc admin mở khóa
 - [x] Bước hai replica: chạy 2 instance API (`--scale api=2` hoặc tương đương), phát sinh một sự kiện, webhook nhận đúng một lần
 - [x] Bước kiểm tra secret trong DB bắt đầu bằng `enc:v1:`
-- [ ] Người dùng chạy và dán kết quả (ngày, commit, đầu ra); giữ lịch sử cũ
+- [x] Người dùng chạy và dán kết quả (ngày, commit, đầu ra); giữ lịch sử cũ
 
 **Xong khi:** kết quả thật được ghi theo commit candidate.
 

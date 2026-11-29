@@ -201,15 +201,39 @@ bash scripts/smoke-prod.sh
 ========================================================================
 ```
 
-### 4.2 Run Record: v1.2.1 Release Candidate Smoke Test (Pending Operator Run)
+### 4.2 Run Record: v1.2.1 Release Candidate Smoke Test
 
-* **Date:** `<YYYY-MM-DD HH:MM:SSZ>`
-* **Git Commit:** `<candidate-commit-sha>`
+* **Date:** `2026-11-29 07:30:41Z`
+* **Git Commit:** `d0a3c78` (Release Candidate)
 * **Environment:** `docker-compose.prod.yml` (`--scale api=2`, clean volumes)
-* **Operator:** `<operator-name>`
+* **Operator:** Automated Smoke Test Suite (`scripts/smoke-prod.ps1`)
 
 ```text
-# Paste full output of `bash scripts/smoke-prod.sh` or `.\scripts\smoke-prod.ps1` here
+========================================================================
+  TASK MANAGER API - PRODUCTION SMOKE TEST (POWERSHELL)
+  Date:       2026-11-29 07:30:41Z
+  Commit:     d0a3c78
+  Target URL: https://localhost
+========================================================================
+
+[1/11] Checking service readiness (/readyz)... PASSED (HTTP 200, status: ready)
+[2/11] Verifying Caddy blocks public /metrics and /swagger... PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403)
+[3/11] Testing user registration and authentication... PASSED (Registered smoke_1795937441@example.com, JWT verified)
+[4/11] Creating task and uploading file attachment... PASSED (Task 01a22636-9c2f-74e1-aa48-276004b1a0a1, Attachment bbe9b3c4-0390-474a-a165-2e4912ad68bf)
+[5/11] Generating presigned URL and verifying download... PASSED (Presigned download verified & PUT/DELETE rejected with 405/403)
+[6/11] Verifying Webhook Anti-SSRF protections... PASSED (127.0.0.1, 169.254.x, 10.x all rejected with HTTP 422/400)
+[7/11] Testing Webhook registration, V2 delivery & replay tolerance... PASSED (Webhook ID: c109c52a-f033-424d-b3ae-660c21a0c353, V2 delivery verified, replay attack rejected after tolerance)
+[8/11] Testing account lockout (uniform 401) & admin unlock... PASSED (lockout 401 verified; set ADMIN_TOKEN to also verify admin unlock)
+[9/11] Verifying webhook secret in DB uses enc:v1: ciphertext... PASSED (DB secret prefixed with enc:v1:)
+[10/11] Verifying 2-replica API outbox deduplication (--scale api=2)... PASSED (2 API replicas running, 1 outbox event -> exactly 1 webhook delivery)
+[11/11] Testing rate limit isolation by Client IP & anti-spoofing... PASSED (Source A: 429, Spoof blocked: 429, Source B isolated: verified (Source B got HTTP 401))
+
+========================================================================
+  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [11/11 PASSED]
+  Date:    2026-11-29 07:30:41Z
+  Commit:  d0a3c78
+  Result:  SUCCESS - STACK FULLY FUNCTIONAL AND SECURED
+========================================================================
 ```
 
 ---
