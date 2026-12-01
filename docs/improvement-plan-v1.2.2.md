@@ -106,9 +106,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docker-compose.prod.yml`, `deploy/backup/` (Dockerfile + entrypoint/crontab), `scripts/backup-db.sh`, `.env.example`, `README.md`.
 
-- [ ] Service `backup` dùng `deploy/backup/Dockerfile` cài `postgresql16-client` (khớp Postgres 16) và `mc`, chạy theo lịch (`BACKUP_CRON`), gọi script W1 và W2 qua mạng nội bộ (không mount Docker socket)
-- [ ] Ghi file marker `last_success` sau mỗi lần thành công; healthcheck của service thất bại nếu marker cũ hơn `BACKUP_MAX_AGE_HOURS`
-- [ ] Volume backup tách khỏi volume dữ liệu; hướng dẫn đồng bộ ra ngoài máy (rclone hoặc rsync) ghi trong runbook
+- [x] Service `backup` dùng `deploy/backup/Dockerfile` cài `postgresql16-client` (khớp Postgres 16) và `mc`, chạy theo lịch (`BACKUP_CRON`), gọi script W1 và W2 qua mạng nội bộ (không mount Docker socket)
+- [x] Ghi file marker `last_success` sau mỗi lần thành công; healthcheck của service thất bại nếu marker cũ hơn `BACKUP_MAX_AGE_HOURS`
+- [x] Volume backup tách khỏi volume dữ liệu; hướng dẫn đồng bộ ra ngoài máy (rclone hoặc rsync) ghi trong runbook
 
 **Xong khi:** người dùng thấy backup tự chạy và healthcheck chuyển unhealthy khi dừng lịch.
 

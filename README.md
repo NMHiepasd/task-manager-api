@@ -340,6 +340,10 @@ cp .env.example .env
 | `WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID` | *(required with key ring)* | Active key ID in `WEBHOOK_ENCRYPTION_KEYS` used for new encryptions |
 | `WEBHOOK_ALLOW_LEGACY_PLAINTEXT` | `false` | Allow delivering webhooks with legacy unencrypted plaintext secrets |
 | `WEBHOOK_ENCRYPTION_KEY` | *(legacy fallback)* | Single 32-byte key fallback if `WEBHOOK_ENCRYPTION_KEYS` is not set |
+| `BACKUP_CRON` | `0 2 * * *` | Cron schedule for automated Postgres + MinIO backups |
+| `BACKUP_RETENTION_COUNT` | `7` | Number of newest DB dumps and MinIO snapshots retained |
+| `BACKUP_MAX_AGE_HOURS` | `26` | Max age of `last_success` marker before `backup` container turns unhealthy |
+| `BACKUP_RUN_ON_STARTUP` | `true` | Run an initial backup immediately when the `backup` container starts |
 
 ### Quickstart with Docker
 

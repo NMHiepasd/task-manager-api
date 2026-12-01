@@ -126,3 +126,25 @@ Mirror a snapshot back into the target bucket:
 mc alias set prod http://minio:9000 "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
 mc mirror --overwrite ./backups/minio/task-attachments_backup_YYYYMMDD_HHMMSSZ "prod/${S3_BUCKET_NAME}"
 ```
+
+---
+
+## 5. Automated Scheduled Backups & Off-Site Sync (`docker-compose.prod.yml`)
+
+The `backup` service (`deploy/backup/Dockerfile`) runs `crond` inside the production network (without mounting the Docker socket) and stores backups in a dedicated `backups_prod` volume mounted at `/backups`:
+
+- **Schedule:** controlled by `BACKUP_CRON` (default `0 2 * * *`, daily at 02:00 UTC).
+- **Marker & Healthcheck:** after both PostgreSQL and MinIO backups succeed, `/backups/last_success` is updated with the current Unix timestamp. `healthcheck.sh` fails (container becomes `unhealthy`) if the marker is missing or older than `BACKUP_MAX_AGE_HOURS` (default `26` hours).
+
+### Off-Site Replication (`rclone` / `rsync`)
+
+`backups_prod` protects against accidental deletes or DB corruption, but **not** against host disk failure. Sync `/backups` off-site regularly from the host (e.g., via `rsync` to another server or `rclone` to S3/Backblaze B2):
+
+```bash
+# Example 1: rsync from Docker volume mountpoint to a remote backup host
+BACKUP_VOL_PATH="$(docker volume inspect -f '{{ .Mountpoint }}' task-manager-api_backups_prod)"
+rsync -avz --delete "${BACKUP_VOL_PATH}/" backupuser@offsite-host:/srv/backups/task-manager/
+
+# Example 2: rclone to encrypted remote object storage
+rclone sync "${BACKUP_VOL_PATH}" remote-crypt:task-manager-backups/
+```
