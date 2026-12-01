@@ -2,7 +2,8 @@ FROM cgr.dev/chainguard/minio:latest@sha256:59953701f8f8d0de81aab456f0b0b6c0a180
 
 FROM alpine:3.21
 
-RUN apk add --no-cache bash postgresql16-client coreutils tzdata
+RUN apk add --no-cache bash postgresql16-client coreutils tzdata busybox-extras && \
+    mkdir -p /var/lib/backup-metrics
 
 COPY --from=minio_cli /usr/bin/mc /usr/local/bin/mc
 

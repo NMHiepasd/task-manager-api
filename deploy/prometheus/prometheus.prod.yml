@@ -23,3 +23,20 @@ scrape_configs:
   - job_name: "prometheus"
     static_configs:
       - targets: ["localhost:9090"]
+
+  - job_name: "redis-queue"
+    static_configs:
+      - targets: ["redis-queue-exporter:9121"]
+
+  - job_name: "redis-cache"
+    static_configs:
+      - targets: ["redis-cache-exporter:9121"]
+
+  - job_name: "postgres"
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: "backup"
+    metrics_path: "/metrics"
+    static_configs:
+      - targets: ["backup:9105"]

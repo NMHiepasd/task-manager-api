@@ -148,9 +148,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docker-compose.monitoring.yml`, `deploy/prometheus/alerts.yml`, `deploy/prometheus/prometheus.prod.yml`, `deploy/grafana/provisioning/dashboards/task-manager-overview.json`.
 
-- [ ] Thêm `redis_exporter` (cả `redis-queue` và `redis-cache`) và `postgres_exporter`
-- [ ] Luật: Redis `evicted_keys` tăng ở `redis-queue`, Redis bộ nhớ trên 80%, độ trễ hàng đợi Asynq, kết nối Postgres gần cạn, backup cũ hơn ngưỡng, API down; rà lại label/job trong `alerts.yml` và dashboard Grafana sẵn có cho khớp prod
-- [ ] Đánh giá luật mỗi 15 đến 30 giây (không dày hơn); `promtool check rules` sạch
+- [x] Thêm `redis_exporter` (cả `redis-queue` và `redis-cache`) và `postgres_exporter`
+- [x] Luật: Redis `evicted_keys` tăng ở `redis-queue`, Redis bộ nhớ trên 80%, độ trễ hàng đợi Asynq, kết nối Postgres gần cạn, backup cũ hơn ngưỡng, API down; rà lại label/job trong `alerts.yml` và dashboard Grafana sẵn có cho khớp prod
+- [x] Đánh giá luật mỗi 15 đến 30 giây (không dày hơn); `promtool check rules` sạch
 
 **Xong khi:** `promtool` sạch, người dùng thấy luật được nạp.
 

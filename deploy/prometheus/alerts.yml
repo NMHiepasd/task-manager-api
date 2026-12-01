@@ -54,3 +54,48 @@ groups:
         annotations:
           summary: "Failed events detected in transactional outbox"
           description: "{{ $value }} outbox event(s) exhausted retries and transitioned to failed."
+
+      - alert: RedisQueueEvictionDetected
+        expr: increase(redis_evicted_keys_total{job="redis-queue"}[5m]) > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis queue is evicting keys"
+          description: "redis-queue evicted {{ $value | printf \"%.0f\" }} key(s) in the last 5m; check noeviction policy and memory."
+
+      - alert: RedisHighMemoryUsage
+        expr: (redis_memory_used_bytes / redis_memory_max_bytes) * 100 > 80 and redis_memory_max_bytes > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis memory usage above 80%"
+          description: "Redis job {{ $labels.job }} is using {{ $value | printf \"%.1f\" }}% of configured maxmemory."
+
+      - alert: AsynqQueueBacklogHigh
+        expr: sum(redis_key_size{job="redis-queue"}) > 100
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Asynq queue backlog is growing"
+          description: "redis-queue has {{ $value | printf \"%.0f\" }} queued/retry Asynq items for more than 2m."
+
+      - alert: PostgresServerConnectionsNearMax
+        expr: (sum(pg_stat_activity_count) / max(pg_settings_max_connections)) * 100 > 80
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL server connections near max_connections"
+          description: "PostgreSQL active connections are at {{ $value | printf \"%.1f\" }}% of max_connections."
+
+      - alert: BackupStale
+        expr: (time() - backup_last_success_timestamp_seconds) > 93600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Automated backup is stale (> 26h)"
+          description: "Last successful backup was {{ $value | printf \"%.0f\" }}s ago (threshold: 93600s / 26h)."

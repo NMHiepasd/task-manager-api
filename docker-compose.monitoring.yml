@@ -51,6 +51,45 @@ services:
     networks:
       - task_network_prod
 
+  redis-queue-exporter:
+    image: oliver006/redis_exporter:v1.67.0@sha256:120f7ec77293459ccfdad66bb1db75ab72e8bfeab99f58b1cc2564cadcd7a9e7
+    container_name: task_manager_redis_queue_exporter_prod
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis-queue:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      REDIS_EXPORTER_CHECK_KEYS: "asynq:{critical}:pending,asynq:{default}:pending,asynq:{low}:pending,asynq:{default}:retry"
+    depends_on:
+      redis-queue:
+        condition: service_healthy
+    networks:
+      - task_network_prod
+
+  redis-cache-exporter:
+    image: oliver006/redis_exporter:v1.67.0@sha256:120f7ec77293459ccfdad66bb1db75ab72e8bfeab99f58b1cc2564cadcd7a9e7
+    container_name: task_manager_redis_cache_exporter_prod
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis-cache:6379
+      REDIS_PASSWORD: ${CACHE_REDIS_PASSWORD:?CACHE_REDIS_PASSWORD is required}
+    depends_on:
+      redis-cache:
+        condition: service_healthy
+    networks:
+      - task_network_prod
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0@sha256:6999a7657e2f2fb0ca6ebf417213eebf6dc7d21b30708c622f6fcb11183a2bb0
+    container_name: task_manager_postgres_exporter_prod
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: postgres://${DB_USER:-postgres}:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/${DB_NAME:-task_manager}?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - task_network_prod
+
 volumes:
   prometheus_prod_data:
   alertmanager_prod_data:
