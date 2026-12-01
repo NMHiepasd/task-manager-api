@@ -166,17 +166,17 @@ SELECT
   'users=' || (SELECT COUNT(*) FROM users) ||
   ', projects=' || (SELECT COUNT(*) FROM projects) ||
   ', tasks=' || (SELECT COUNT(*) FROM tasks) ||
-  ', comments=' || (SELECT COUNT(*) FROM comments) ||
-  ', attachments=' || (SELECT COUNT(*) FROM attachments) ||
+  ', task_comments=' || (SELECT COUNT(*) FROM task_comments) ||
+  ', task_attachments=' || (SELECT COUNT(*) FROM task_attachments) ||
   ', webhooks=' || (SELECT COUNT(*) FROM webhooks) ||
   ', outbox_events=' || (SELECT COUNT(*) FROM outbox_events);
 ")"
 
 ORPHAN_COUNT="$(run_sql "
 SELECT
-  (SELECT COUNT(*) FROM tasks t LEFT JOIN users u ON t.user_id = u.id WHERE u.id IS NULL) +
+  (SELECT COUNT(*) FROM tasks t LEFT JOIN users u ON t.creator_id = u.id WHERE u.id IS NULL) +
   (SELECT COUNT(*) FROM tasks t LEFT JOIN projects p ON t.project_id = p.id WHERE t.project_id IS NOT NULL AND p.id IS NULL) +
-  (SELECT COUNT(*) FROM attachments a LEFT JOIN tasks t ON a.task_id = t.id WHERE t.id IS NULL);
+  (SELECT COUNT(*) FROM task_attachments a LEFT JOIN tasks t ON a.task_id = t.id WHERE t.id IS NULL);
 ")"
 
 if [[ "$ORPHAN_COUNT" != "0" ]]; then
