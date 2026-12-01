@@ -116,9 +116,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docs/adr/0024-backup-and-recovery-policy.md`, `README.md`.
 
-- [ ] Mục tiêu RPO và RTO, cái gì được sao lưu (Postgres, MinIO) và tần suất
-- [ ] Khóa mã hóa webhook (`WEBHOOK_ENCRYPTION_KEYS`) và JWT secret phải được lưu riêng, an toàn; thiếu khóa thì secret webhook không khôi phục được
-- [ ] Quy trình khôi phục thảm họa theo từng bước, link tới runbook
+- [x] Mục tiêu RPO và RTO, cái gì được sao lưu (Postgres, MinIO) và tần suất
+- [x] Khóa mã hóa webhook (`WEBHOOK_ENCRYPTION_KEYS`) và JWT secret phải được lưu riêng, an toàn; thiếu khóa thì secret webhook không khôi phục được
+- [x] Quy trình khôi phục thảm họa theo từng bước, link tới runbook
 
 **Xong khi:** chỉ có tài liệu, README có link.
 

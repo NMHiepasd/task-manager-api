@@ -592,6 +592,8 @@ Detailed engineering decision rationale is cataloged in [`docs/adr/`](docs/adr/)
 - **[ADR-020: Transactional Outbox Pattern for Reliable Webhook Event Dispatching](docs/adr/0020-transactional-outbox-pattern.md)**
 - **[ADR-021: Account Lockout Policy and Advanced Role-Based Access Control (RBAC)](docs/adr/0021-account-lockout-and-advanced-rbac.md)**
 - **[ADR-022: Login Response Uniformity and Account Lockout Abuse Mitigation](docs/adr/0022-login-response-and-lockout-abuse.md)**
+- **[ADR-023: Admin Auditor Scope](docs/adr/0023-admin-auditor-scope.md)**
+- **[ADR-024: Backup and Disaster Recovery Policy](docs/adr/0024-backup-and-recovery-policy.md)** (Runbook: [`docs/runbooks/backup-restore.md`](docs/runbooks/backup-restore.md))
 - Detailed webhook signature verification instructions and language examples are cataloged in **[`docs/webhooks.md`](docs/webhooks.md)**.
 - Detailed performance analysis and benchmark reports are documented in **[`docs/performance.md`](docs/performance.md)**.
 
