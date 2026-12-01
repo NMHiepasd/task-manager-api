@@ -21,6 +21,11 @@ type Metrics struct {
 	dbPoolIdleConns     prometheus.GaugeFunc
 	dbPoolAcquiredConns prometheus.GaugeFunc
 	dbPoolMaxConns      prometheus.GaugeFunc
+
+	// Outbox queue health gauges
+	OutboxPendingEvents    prometheus.Gauge
+	OutboxFailedEvents     prometheus.Gauge
+	OutboxOldestPendingAge prometheus.Gauge
 }
 
 // NewMetrics initializes and registers RED (Rate, Errors, Duration) metrics with custom registry.
@@ -68,6 +73,24 @@ func NewMetrics() *Metrics {
 				Help:      "Current number of active HTTP requests being handled.",
 			},
 		),
+		OutboxPendingEvents: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name: "outbox_pending_events",
+				Help: "Current number of pending events in the transactional outbox.",
+			},
+		),
+		OutboxFailedEvents: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name: "outbox_failed_events",
+				Help: "Current number of failed (dead-letter) events in the transactional outbox.",
+			},
+		),
+		OutboxOldestPendingAge: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name: "outbox_oldest_pending_age_seconds",
+				Help: "Age in seconds of the oldest pending event in the transactional outbox.",
+			},
+		),
 	}
 
 	// Register collectors
@@ -76,6 +99,9 @@ func NewMetrics() *Metrics {
 		m.RequestDuration,
 		m.ResponseSize,
 		m.InFlightRequests,
+		m.OutboxPendingEvents,
+		m.OutboxFailedEvents,
+		m.OutboxOldestPendingAge,
 	)
 
 	return m
@@ -151,4 +177,14 @@ func (m *Metrics) ObserveRequest(method, path string, statusCode int, duration t
 	if sizeBytes > 0 {
 		m.ResponseSize.WithLabelValues(method, path, statusStr).Observe(float64(sizeBytes))
 	}
+}
+
+// SetOutboxStats updates the outbox queue health gauges.
+func (m *Metrics) SetOutboxStats(pending, failed int64, oldestPendingAgeSeconds float64) {
+	if m == nil {
+		return
+	}
+	m.OutboxPendingEvents.Set(float64(pending))
+	m.OutboxFailedEvents.Set(float64(failed))
+	m.OutboxOldestPendingAge.Set(oldestPendingAgeSeconds)
 }

@@ -36,3 +36,21 @@ groups:
         annotations:
           summary: "PostgreSQL connection pool near exhaustion"
           description: "PostgreSQL connection pool utilization is {{ $value | printf \"%.2f\" }}% (> 80% of max connections)."
+
+      - alert: OutboxOldestPendingTooOld
+        expr: outbox_oldest_pending_age_seconds > 60
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Transactional outbox pending event is stalled"
+          description: "Oldest pending outbox event is {{ $value | printf \"%.0f\" }}s old (> 60s)."
+
+      - alert: OutboxFailedEventsDetected
+        expr: outbox_failed_events > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Failed events detected in transactional outbox"
+          description: "{{ $value }} outbox event(s) exhausted retries and transitioned to failed."

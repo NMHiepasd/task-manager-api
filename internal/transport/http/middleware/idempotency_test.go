@@ -43,6 +43,10 @@ func (m *mockIdempotencyQuerier) recordKey(userID uuid.UUID, key string) string 
 	return userID.String() + ":" + key
 }
 
+func (m *mockIdempotencyQuerier) GetOutboxMetrics(_ context.Context) (repository.GetOutboxMetricsRow, error) {
+	return repository.GetOutboxMetricsRow{}, nil
+}
+
 func (m *mockIdempotencyQuerier) CreateIdempotencyKey(_ context.Context, arg repository.CreateIdempotencyKeyParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

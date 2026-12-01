@@ -440,6 +440,10 @@ func (m *mockQuerier) ReclaimStaleOutboxEvents(context.Context, float64) (int64,
 	return 0, nil
 }
 
+func (m *mockQuerier) GetOutboxMetrics(context.Context) (repository.GetOutboxMetricsRow, error) {
+	return repository.GetOutboxMetricsRow{}, nil
+}
+
 var _ repository.Querier = (*mockQuerier)(nil)
 
 func setupTestAuthService(t *testing.T, mock *mockQuerier) AuthService {

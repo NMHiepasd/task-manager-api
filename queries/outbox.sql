@@ -109,3 +109,11 @@ WHERE status = 'pending';
 -- name: CountFailedOutboxEvents :one
 SELECT COUNT(*) FROM outbox_events
 WHERE status = 'failed';
+
+-- name: GetOutboxMetrics :one
+SELECT
+    COUNT(*) FILTER (WHERE status = 'pending')::BIGINT AS pending_count,
+    COUNT(*) FILTER (WHERE status = 'failed')::BIGINT AS failed_count,
+    COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status = 'pending'))), 0)::DOUBLE PRECISION AS oldest_pending_age_seconds
+FROM outbox_events
+WHERE status IN ('pending', 'failed');

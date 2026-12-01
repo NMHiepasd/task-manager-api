@@ -74,6 +74,10 @@ func (m *mockAdminQuerier) ListAuditLogsKeyset(ctx context.Context, arg reposito
 	return nil, nil
 }
 
+func (m *mockAdminQuerier) GetOutboxMetrics(context.Context) (repository.GetOutboxMetricsRow, error) {
+	return repository.GetOutboxMetricsRow{}, nil
+}
+
 type mockAdminStore struct {
 	*mockAdminQuerier
 }

@@ -565,3 +565,81 @@ func TestOutboxRelay_LifecycleAndOptions(t *testing.T) {
 	time.Sleep(25 * time.Millisecond)
 	relay.Stop()
 }
+
+type mockOutboxMetricsStore struct {
+	*mockOutboxStore
+	statsFn func(ctx context.Context) (repository.GetOutboxMetricsRow, error)
+}
+
+func (m *mockOutboxMetricsStore) GetOutboxMetrics(ctx context.Context) (repository.GetOutboxMetricsRow, error) {
+	return m.statsFn(ctx)
+}
+
+type mockOutboxMetricsSink struct {
+	calls   int
+	pending int64
+	failed  int64
+	ageSec  float64
+}
+
+func (s *mockOutboxMetricsSink) SetOutboxStats(pending, failed int64, oldestPendingAgeSeconds float64) {
+	s.calls++
+	s.pending = pending
+	s.failed = failed
+	s.ageSec = oldestPendingAgeSeconds
+}
+
+func TestOutboxRelay_MetricsUpdatedOnPoll(t *testing.T) {
+	t.Parallel()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	t.Run("UpdatesGaugesEveryPollPass", func(t *testing.T) {
+		t.Parallel()
+		base := &mockOutboxStore{
+			claimEventsFn: func(_ context.Context, _ repository.ClaimOutboxEventsParams) ([]repository.ClaimOutboxEventsRow, error) {
+				return nil, nil
+			},
+		}
+		store := &mockOutboxMetricsStore{
+			mockOutboxStore: base,
+			statsFn: func(_ context.Context) (repository.GetOutboxMetricsRow, error) {
+				return repository.GetOutboxMetricsRow{
+					PendingCount:           5,
+					FailedCount:            2,
+					OldestPendingAgeSeconds: 42.25,
+				}, nil
+			},
+		}
+		sink := &mockOutboxMetricsSink{}
+		relay := NewOutboxRelay(store, &mockTaskDistributor{}, log, WithOutboxMetrics(sink))
+
+		count, err := relay.ProcessBatch(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, 0, count)
+		assert.Equal(t, 1, sink.calls)
+		assert.Equal(t, int64(5), sink.pending)
+		assert.Equal(t, int64(2), sink.failed)
+		assert.Equal(t, 42.25, sink.ageSec)
+	})
+
+	t.Run("MetricsQueryErrorDoesNotFailBatch", func(t *testing.T) {
+		t.Parallel()
+		base := &mockOutboxStore{
+			claimEventsFn: func(_ context.Context, _ repository.ClaimOutboxEventsParams) ([]repository.ClaimOutboxEventsRow, error) {
+				return nil, nil
+			},
+		}
+		store := &mockOutboxMetricsStore{
+			mockOutboxStore: base,
+			statsFn: func(_ context.Context) (repository.GetOutboxMetricsRow, error) {
+				return repository.GetOutboxMetricsRow{}, errors.New("metrics query timeout")
+			},
+		}
+		sink := &mockOutboxMetricsSink{}
+		relay := NewOutboxRelay(store, &mockTaskDistributor{}, log, WithOutboxMetrics(sink))
+
+		_, err := relay.ProcessBatch(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, 0, sink.calls)
+	})
+}

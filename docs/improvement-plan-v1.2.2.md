@@ -158,9 +158,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/worker/outbox_relay.go`, `internal/platform/metrics` (hoặc nơi khai báo metric), `deploy/prometheus/alerts.yml`, test.
 
-- [ ] Gauge `outbox_pending_events`, `outbox_failed_events`, `outbox_oldest_pending_age_seconds` cập nhật mỗi lượt poll
-- [ ] Luật cảnh báo khi tuổi sự kiện cũ nhất vượt ngưỡng hoặc `failed` tăng
-- [ ] Test unit cho phần cập nhật gauge
+- [x] Gauge `outbox_pending_events`, `outbox_failed_events`, `outbox_oldest_pending_age_seconds` cập nhật mỗi lượt poll
+- [x] Luật cảnh báo khi tuổi sự kiện cũ nhất vượt ngưỡng hoặc `failed` tăng
+- [x] Test unit cho phần cập nhật gauge
 
 **Xong khi:** test xanh, metric xuất hiện ở `/metrics`.
 

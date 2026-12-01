@@ -208,6 +208,7 @@ func main() {
 					worker.WithPollInterval(cfg.OutboxPollInterval),
 					worker.WithBatchSize(cfg.OutboxBatchSize),
 					worker.WithLeaseSeconds(cfg.OutboxLeaseSeconds),
+					worker.WithOutboxMetrics(appMetrics),
 				)
 				outboxRelay.Start(context.Background())
 				defer outboxRelay.Stop()

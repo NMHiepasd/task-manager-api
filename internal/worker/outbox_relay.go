@@ -25,6 +25,16 @@ type OutboxStore interface {
 	MarkOutboxEventFailed(ctx context.Context, arg repository.MarkOutboxEventFailedParams) error
 }
 
+// OutboxMetricsReader optionally provides aggregate outbox queue stats for Prometheus gauges.
+type OutboxMetricsReader interface {
+	GetOutboxMetrics(ctx context.Context) (repository.GetOutboxMetricsRow, error)
+}
+
+// OutboxMetricsSink receives updated outbox queue health gauges on each poll pass.
+type OutboxMetricsSink interface {
+	SetOutboxStats(pending, failed int64, oldestPendingAgeSeconds float64)
+}
+
 // OutboxRelayOption provides functional configuration for OutboxRelay.
 type OutboxRelayOption func(*OutboxRelay)
 
@@ -64,11 +74,19 @@ func WithLeaseSeconds(seconds int) OutboxRelayOption {
 	}
 }
 
+// WithOutboxMetrics attaches a Prometheus metrics sink updated on each poll pass.
+func WithOutboxMetrics(sink OutboxMetricsSink) OutboxRelayOption {
+	return func(r *OutboxRelay) {
+		r.metrics = sink
+	}
+}
+
 // OutboxRelay periodically polls pending events from outbox_events and enqueues tasks to Asynq.
 type OutboxRelay struct {
 	store        OutboxStore
 	distributor  TaskDistributor
 	log          *slog.Logger
+	metrics      OutboxMetricsSink
 	pollInterval time.Duration
 	batchSize    int32
 	maxRetries   int32
@@ -151,6 +169,7 @@ func (r *OutboxRelay) ProcessBatch(ctx context.Context) (int, error) {
 	}
 
 	if len(events) == 0 {
+		r.refreshMetrics(ctx)
 		return 0, nil
 	}
 
@@ -218,7 +237,24 @@ func (r *OutboxRelay) ProcessBatch(ctx context.Context) (int, error) {
 		r.log.Debug("Published outbox events batch", "count", len(publishedIDs))
 	}
 
+	r.refreshMetrics(ctx)
 	return len(publishedIDs), nil
+}
+
+func (r *OutboxRelay) refreshMetrics(ctx context.Context) {
+	if r.metrics == nil {
+		return
+	}
+	reader, ok := r.store.(OutboxMetricsReader)
+	if !ok {
+		return
+	}
+	stats, err := reader.GetOutboxMetrics(ctx)
+	if err != nil {
+		r.log.Warn("Failed to query outbox metrics", "error", err)
+		return
+	}
+	r.metrics.SetOutboxStats(stats.PendingCount, stats.FailedCount, stats.OldestPendingAgeSeconds)
 }
 
 func (r *OutboxRelay) handleEventFailure(ctx context.Context, event repository.ClaimOutboxEventsRow, failureErr error) {

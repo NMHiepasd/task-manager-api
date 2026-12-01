@@ -31,3 +31,22 @@ func TestMetrics_NewAndObserve(t *testing.T) {
 	}
 	assert.True(t, foundRequestMetric, "Expected to find taskmanager_http_requests_total metric")
 }
+
+func TestMetrics_OutboxGauges(t *testing.T) {
+	m := metrics.NewMetrics()
+	m.SetOutboxStats(4, 2, 12.5)
+
+	metricFamilies, err := m.Registry.Gather()
+	require.NoError(t, err)
+
+	got := make(map[string]float64)
+	for _, mf := range metricFamilies {
+		if len(mf.GetMetric()) > 0 && mf.GetMetric()[0].GetGauge() != nil {
+			got[mf.GetName()] = mf.GetMetric()[0].GetGauge().GetValue()
+		}
+	}
+
+	assert.Equal(t, float64(4), got["outbox_pending_events"])
+	assert.Equal(t, float64(2), got["outbox_failed_events"])
+	assert.Equal(t, float64(12.5), got["outbox_oldest_pending_age_seconds"])
+}

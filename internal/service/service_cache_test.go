@@ -163,6 +163,10 @@ func (m *mockQuerierWithHooks) ListTagsByUser(ctx context.Context, userID uuid.U
 	return nil, nil
 }
 
+func (m *mockQuerierWithHooks) GetOutboxMetrics(context.Context) (repository.GetOutboxMetricsRow, error) {
+	return repository.GetOutboxMetricsRow{}, nil
+}
+
 func (m *mockQuerierWithHooks) CreateTag(ctx context.Context, arg repository.CreateTagParams) (repository.Tag, error) {
 	if m.createTagFn != nil {
 		return m.createTagFn(ctx, arg)
