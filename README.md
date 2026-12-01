@@ -434,6 +434,20 @@ The service includes production-grade observability out-of-the-box using **Prome
 - **Alertmanager UI**: **[http://localhost:9093](http://localhost:9093)**
 - **Grafana Alerting**: Pre-configured Alertmanager datasource viewable at **[http://localhost:3001/alerting](http://localhost:3001/alerting)**
 
+### Production Monitoring Overlay (`docker-compose.monitoring.yml`)
+
+For single-node production deployments, Prometheus and Alertmanager run as an internal overlay sharing `task_network_prod` without publishing ports to the host (Caddy continues blocking public `/metrics`):
+
+```bash
+docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
+```
+
+Prometheus scrapes `api:8080/metrics` internally (`deploy/prometheus/prometheus.prod.yml`). Verify active targets from the host with:
+
+```bash
+docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml exec prometheus wget -qO- http://localhost:9090/api/v1/targets
+```
+
 ---
 
 ## Background Jobs & Task Scheduling (`asynq`)

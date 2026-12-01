@@ -128,9 +128,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docker-compose.monitoring.yml`, `deploy/prometheus/prometheus.prod.yml`, `README.md`.
 
-- [ ] Overlay thêm Prometheus và Alertmanager chạy cùng mạng với API, scrape `api:8080/metrics` nội bộ (Caddy vẫn chặn công khai)
-- [ ] Không publish cổng ra host; image ghim digest; volume dữ liệu
-- [ ] Cách chạy: `docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d`
+- [x] Overlay thêm Prometheus và Alertmanager chạy cùng mạng với API, scrape `api:8080/metrics` nội bộ (Caddy vẫn chặn công khai)
+- [x] Không publish cổng ra host; image ghim digest; volume dữ liệu
+- [x] Cách chạy: `docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d`
 
 **Xong khi:** người dùng thấy target `api` ở trạng thái UP.
 
