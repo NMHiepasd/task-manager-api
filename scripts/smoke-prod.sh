@@ -84,6 +84,7 @@ echo -n "[2/12] Verifying Caddy blocks public /metrics and /swagger... "
 METRICS_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/metrics")
 SWAGGER_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/swagger/index.html")
 PPROF_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/debug/pprof/")
+GRAFANA_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/grafana/")
 
 if [ "${METRICS_CODE}" -ne 403 ]; then
     echo "FAILED (/metrics returned HTTP ${METRICS_CODE}, expected 403)"
@@ -97,7 +98,11 @@ if [ "${PPROF_CODE}" -ne 403 ]; then
     echo "FAILED (/debug/pprof returned HTTP ${PPROF_CODE}, expected 403)"
     exit 1
 fi
-echo "PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403)"
+if [ "${GRAFANA_CODE}" -ne 403 ]; then
+    echo "FAILED (/grafana returned HTTP ${GRAFANA_CODE}, expected 403)"
+    exit 1
+fi
+echo "PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403, /grafana: 403)"
 
 # ------------------------------------------------------------------------------
 # Test 3: Register & Login (Authentication Lifecycle)

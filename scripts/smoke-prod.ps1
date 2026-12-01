@@ -91,14 +91,14 @@ try {
     # Test 2: Caddy Shielding (/metrics, /swagger, /debug/pprof return 403)
     # --------------------------------------------------------------------------
     Write-Host -NoNewline "[2/12] Verifying Caddy blocks public /metrics and /swagger... "
-    $endpointsToBlock = @("/metrics", "/swagger/index.html", "/debug/pprof/")
+    $endpointsToBlock = @("/metrics", "/swagger/index.html", "/debug/pprof/", "/grafana/")
     foreach ($ep in $endpointsToBlock) {
         $code = & curl.exe -skL -o /dev/null -w "%{http_code}" "$BaseUrl$ep"
         if ($code -ne "403") {
             throw "$ep returned HTTP $code, expected 403"
         }
     }
-    Write-Host "PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403)" -ForegroundColor Green
+    Write-Host "PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403, /grafana: 403)" -ForegroundColor Green
 
     # --------------------------------------------------------------------------
     # Test 3: Register & Login (Authentication Lifecycle)

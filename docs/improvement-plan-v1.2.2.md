@@ -138,9 +138,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docker-compose.monitoring.yml`, `deploy/caddy/Caddyfile`, `deploy/grafana/provisioning/`, `.env.example`.
 
-- [ ] Thêm Grafana với provisioning dashboard và datasource có sẵn trong `deploy/grafana/provisioning/`; mật khẩu admin bắt buộc từ env
-- [ ] Truy cập qua Caddy với basic auth hoặc chỉ bind `127.0.0.1`; ghi chọn lựa vào README
-- [ ] Smoke: Grafana không truy cập được công khai khi chưa xác thực
+- [x] Thêm Grafana với provisioning dashboard và datasource có sẵn trong `deploy/grafana/provisioning/`; mật khẩu admin bắt buộc từ env
+- [x] Truy cập qua Caddy với basic auth hoặc chỉ bind `127.0.0.1`; ghi chọn lựa vào README
+- [x] Smoke: Grafana không truy cập được công khai khi chưa xác thực
 
 **Xong khi:** người dùng xác nhận.
 

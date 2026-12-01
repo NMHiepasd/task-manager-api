@@ -344,6 +344,9 @@ cp .env.example .env
 | `BACKUP_RETENTION_COUNT` | `7` | Number of newest DB dumps and MinIO snapshots retained |
 | `BACKUP_MAX_AGE_HOURS` | `26` | Max age of `last_success` marker before `backup` container turns unhealthy |
 | `BACKUP_RUN_ON_STARTUP` | `true` | Run an initial backup immediately when the `backup` container starts |
+| `GRAFANA_ADMIN_USER` | `admin` | Grafana admin username (`docker-compose.monitoring.yml`) |
+| `GRAFANA_ADMIN_PASSWORD` | *(required with monitoring)* | Grafana admin password (must be set when running `docker-compose.monitoring.yml`) |
+| `GRAFANA_PORT` | `3001` | Localhost-bound port for Grafana (`127.0.0.1:3001`) |
 
 ### Quickstart with Docker
 
@@ -442,7 +445,7 @@ For single-node production deployments, Prometheus and Alertmanager run as an in
 docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
 ```
 
-Prometheus scrapes `api:8080/metrics` internally (`deploy/prometheus/prometheus.prod.yml`). Verify active targets from the host with:
+Prometheus scrapes `api:8080/metrics` internally (`deploy/prometheus/prometheus.prod.yml`). Grafana is bound strictly to `127.0.0.1:${GRAFANA_PORT:-3001}` (SSH-tunnel access only, anonymous access disabled, `GRAFANA_ADMIN_PASSWORD` required) while Caddy returns `403 Forbidden` for `/grafana/*`. Verify active targets from the host with:
 
 ```bash
 docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml exec prometheus wget -qO- http://localhost:9090/api/v1/targets

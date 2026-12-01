@@ -8,7 +8,7 @@
 
 	# Block public access to internal observability and documentation endpoints
 	@blocked {
-		path /metrics /metrics/* /swagger /swagger/* /debug/pprof /debug/pprof/*
+		path /metrics /metrics/* /swagger /swagger/* /debug/pprof /debug/pprof/* /grafana /grafana/*
 	}
 	respond @blocked 403 {
 		body "Forbidden"
