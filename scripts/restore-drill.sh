@@ -155,7 +155,7 @@ MIGRATION_ROW="$(run_sql "SELECT version || ':' || dirty FROM schema_migrations 
 MIGRATION_VERSION="${MIGRATION_ROW%%:*}"
 MIGRATION_DIRTY="${MIGRATION_ROW##*:}"
 
-if [[ -z "$MIGRATION_VERSION" || "$MIGRATION_DIRTY" != "f" ]]; then
+if [[ -z "$MIGRATION_VERSION" || ( "$MIGRATION_DIRTY" != "f" && "$MIGRATION_DIRTY" != "false" ) ]]; then
     echo "FAILED: invalid schema_migrations state (version='${MIGRATION_VERSION}', dirty='${MIGRATION_DIRTY}')" >&2
     echo "RESULT: FAIL"
     exit 1
