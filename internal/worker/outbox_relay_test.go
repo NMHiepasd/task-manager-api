@@ -604,8 +604,8 @@ func TestOutboxRelay_MetricsUpdatedOnPoll(t *testing.T) {
 			mockOutboxStore: base,
 			statsFn: func(_ context.Context) (repository.GetOutboxMetricsRow, error) {
 				return repository.GetOutboxMetricsRow{
-					PendingCount:           5,
-					FailedCount:            2,
+					PendingCount:            5,
+					FailedCount:             2,
 					OldestPendingAgeSeconds: 42.25,
 				}, nil
 			},
