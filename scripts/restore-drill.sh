@@ -117,7 +117,8 @@ docker run -d \
 
 READY=false
 for _ in $(seq 1 30); do
-    if docker exec "$DRILL_CONTAINER" pg_isready -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then
+    if docker exec -e PGPASSWORD=drill_tmp_password "$DRILL_CONTAINER" pg_isready -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1 \
+        && docker exec -e PGPASSWORD=drill_tmp_password "$DRILL_CONTAINER" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -c "SELECT 1" >/dev/null 2>&1; then
         READY=true
         break
     fi
@@ -134,7 +135,8 @@ echo "OK"
 # 3. Restore dump and measure RTO
 echo -n "[3/4] Restoring dump with pg_restore... "
 RESTORE_START="$(date +%s)"
-docker exec -i "$DRILL_CONTAINER" pg_restore \
+docker exec -i -e PGPASSWORD=drill_tmp_password "$DRILL_CONTAINER" pg_restore \
+    -h 127.0.0.1 \
     -U "$DB_USER" \
     -d "$DB_NAME" \
     --no-owner \
@@ -148,7 +150,7 @@ echo "OK (${RESTORE_SECONDS}s)"
 echo "[4/4] Verifying schema_migrations, table counts, and foreign-key integrity..."
 run_sql() {
     local sql="$1"
-    docker exec -i "$DRILL_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -t -A -c "$sql"
+    docker exec -i -e PGPASSWORD=drill_tmp_password "$DRILL_CONTAINER" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -t -A -c "$sql"
 }
 
 MIGRATION_ROW="$(run_sql "SELECT version || ':' || dirty FROM schema_migrations LIMIT 1;")"
