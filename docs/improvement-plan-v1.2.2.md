@@ -96,8 +96,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `scripts/restore-drill.sh`, `docs/runbooks/restore-drill-log.md`.
 
-- [ ] Script dựng Postgres tạm, restore bản dump mới nhất, kiểm tra phiên bản migration, đếm bản ghi các bảng chính, chạy vài truy vấn toàn vẹn (khóa ngoại, `users`, `tasks`), rồi dọn dẹp
-- [ ] In kết quả PASS hoặc FAIL kèm thời gian restore (số liệu cho RTO)
+- [x] Script dựng Postgres tạm, restore bản dump mới nhất, kiểm tra phiên bản migration, đếm bản ghi các bảng chính, chạy vài truy vấn toàn vẹn (khóa ngoại, `users`, `tasks`), rồi dọn dẹp
+- [x] In kết quả PASS hoặc FAIL kèm thời gian restore (số liệu cho RTO)
 - [ ] Người dùng chạy và dán kết quả vào `restore-drill-log.md` (ngày, commit, kích thước dump, thời gian)
 
 **Xong khi:** có một lần restore thật được ghi lại.
