@@ -31,8 +31,8 @@ FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69
 
 WORKDIR /app
 
-# Install security certificates and timezone data
-RUN apk --no-cache add ca-certificates tzdata
+# Install security updates, certificates, and timezone data
+RUN apk --no-cache upgrade && apk --no-cache add ca-certificates tzdata
 
 # Create secure non-root user and group
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
