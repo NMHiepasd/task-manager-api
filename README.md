@@ -451,6 +451,10 @@ Prometheus scrapes `api:8080/metrics` internally (`deploy/prometheus/prometheus.
 docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml exec prometheus wget -qO- http://localhost:9090/api/v1/targets
 ```
 
+### Container Log Rotation & Centralized Logging
+
+All services in `docker-compose.prod.yml` share an `x-logging` anchor (`json-file`, `max-size: 10m`, `max-file: 5`, capped at 50 MB per container) to prevent disk exhaustion on single-node hosts. For multi-node or long-term log retention in a later phase, ship Docker `json-file` logs via **Promtail/Alloy → Grafana Loki** or **Filebeat → ELK** without changing application code (the API already emits structured JSON logs to stdout).
+
 ---
 
 ## Background Jobs & Task Scheduling (`asynq`)

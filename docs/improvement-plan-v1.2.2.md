@@ -178,8 +178,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docker-compose.prod.yml`, `README.md`.
 
-- [ ] Dùng một khối `x-logging` (json-file, `max-size`, `max-file`) áp cho mọi service
-- [ ] Ghi chú cách đưa log ra hệ thống tập trung (Loki hoặc ELK) cho giai đoạn sau
+- [x] Dùng một khối `x-logging` (json-file, `max-size`, `max-file`) áp cho mọi service
+- [x] Ghi chú cách đưa log ra hệ thống tập trung (Loki hoặc ELK) cho giai đoạn sau
 
 **Xong khi:** `docker compose config` hiển thị cấu hình logging ở mọi service.
 
