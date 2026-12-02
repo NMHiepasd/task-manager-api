@@ -40,3 +40,8 @@ pgdata/
 *Kế hoạch dự án*.md
 *.draft.md
 
+# Alertmanager runtime secrets
+deploy/alertmanager/secrets/*
+!deploy/alertmanager/secrets/.gitkeep
+!deploy/alertmanager/secrets/*.example
+

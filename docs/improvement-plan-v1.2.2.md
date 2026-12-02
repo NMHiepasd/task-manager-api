@@ -168,8 +168,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `deploy/alertmanager/alertmanager.yml`, `docker-compose.monitoring.yml`, `.env.example`, `docs/runbooks/alerts.md`.
 
-- [ ] Cấu hình receiver thật (email, Slack hoặc Telegram) dựa trên `deploy/alertmanager/alertmanager.yml`; secret đọc từ file (`*_file`) hoặc Docker secret, không viết thẳng vào YAML
-- [ ] Runbook cho từng alert: ý nghĩa, cách kiểm tra, cách xử lý
+- [x] Cấu hình receiver thật (email, Slack hoặc Telegram) dựa trên `deploy/alertmanager/alertmanager.yml`; secret đọc từ file (`*_file`) hoặc Docker secret, không viết thẳng vào YAML
+- [x] Runbook cho từng alert: ý nghĩa, cách kiểm tra, cách xử lý
 - [ ] Người dùng gây một cảnh báo thử (dừng API) và xác nhận nhận được thông báo
 
 **Xong khi:** có bằng chứng nhận cảnh báo thật, ghi vào runbook.

@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./deploy/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./deploy/alertmanager/secrets:/etc/alertmanager/secrets:ro
       - alertmanager_prod_data:/alertmanager
     networks:
       - task_network_prod
