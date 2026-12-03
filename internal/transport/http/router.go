@@ -213,13 +213,19 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			}
 		}
 
-		// User profile endpoints (protected)
+		// User profile and account endpoints (protected)
 		if deps.UserService != nil && deps.TokenMaker != nil {
 			userHandler := handler.NewUserHandler(deps.UserService)
 			userGroup := v1.Group("/users")
 			userGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
 				userGroup.GET("/me", userHandler.GetMe)
+			}
+
+			meGroup := v1.Group("/me")
+			meGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
+			{
+				meGroup.DELETE("", userHandler.DeleteMe)
 			}
 		}
 

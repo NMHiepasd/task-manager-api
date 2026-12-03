@@ -65,6 +65,10 @@ func (s *stubUserService) GetProfile(context.Context, uuid.UUID) (*service.UserR
 	return &service.UserResponse{ID: uuid.New(), Email: "me@example.com", Role: domain.RoleUser}, nil
 }
 
+func (s *stubUserService) DeleteAccount(context.Context, uuid.UUID, string) error {
+	return nil
+}
+
 type stubWebhookService struct{ service.WebhookService }
 
 func (s *stubWebhookService) ListWebhooks(context.Context, uuid.UUID, *uuid.UUID) ([]service.WebhookResponse, error) {

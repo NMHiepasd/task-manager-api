@@ -444,6 +444,17 @@ func (m *mockQuerier) GetOutboxMetrics(context.Context) (repository.GetOutboxMet
 	return repository.GetOutboxMetricsRow{}, nil
 }
 
+func (m *mockQuerier) AnonymizeAndDeleteUser(context.Context, uuid.UUID) error { return nil }
+func (m *mockQuerier) DeactivateUserWebhooks(context.Context, uuid.UUID) error { return nil }
+func (m *mockQuerier) SoftDeletePersonalTasksByUser(context.Context, uuid.UUID) error {
+	return nil
+}
+
+func (m *mockQuerier) DeletePersonalTaskAttachmentsByUser(context.Context, uuid.UUID) ([]string, error) {
+	return nil, nil
+}
+func (m *mockQuerier) DeleteUserTags(context.Context, uuid.UUID) error { return nil }
+
 var _ repository.Querier = (*mockQuerier)(nil)
 
 func setupTestAuthService(t *testing.T, mock *mockQuerier) AuthService {

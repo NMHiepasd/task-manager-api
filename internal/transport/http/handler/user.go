@@ -44,3 +44,42 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 
 	c.JSON(http.StatusOK, profile)
 }
+
+// DeleteAccountRequest represents the password re-authentication payload for deleting the caller's account.
+type DeleteAccountRequest struct {
+	Password string `json:"password" binding:"required"`
+}
+
+// DeleteMe anonymizes and soft-deletes the authenticated user's account.
+// @Summary      Delete current user account
+// @Description  Verify current password, anonymize user PII, revoke tokens, deactivate webhooks, and enqueue personal attachment cleanup
+// @Tags         users
+// @Accept       json
+// @Produce      application/problem+json
+// @Security     BearerAuth
+// @Param        request body DeleteAccountRequest true "Current password confirmation"
+// @Success      204 "No Content"
+// @Failure      400 {object} ProblemDetails
+// @Failure      401 {object} ProblemDetails
+// @Failure      409 {object} ProblemDetails
+// @Router       /api/v1/me [delete]
+func (h *UserHandler) DeleteMe(c *gin.Context) {
+	userID, err := middleware.GetAuthUserID(c)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	var req DeleteAccountRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	if err := h.userService.DeleteAccount(c.Request.Context(), userID, req.Password); err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}

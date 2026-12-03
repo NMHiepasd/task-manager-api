@@ -47,6 +47,23 @@ func (m *mockIdempotencyQuerier) GetOutboxMetrics(_ context.Context) (repository
 	return repository.GetOutboxMetricsRow{}, nil
 }
 
+func (m *mockIdempotencyQuerier) AnonymizeAndDeleteUser(_ context.Context, _ uuid.UUID) error {
+	return nil
+}
+
+func (m *mockIdempotencyQuerier) DeactivateUserWebhooks(_ context.Context, _ uuid.UUID) error {
+	return nil
+}
+
+func (m *mockIdempotencyQuerier) SoftDeletePersonalTasksByUser(_ context.Context, _ uuid.UUID) error {
+	return nil
+}
+
+func (m *mockIdempotencyQuerier) DeletePersonalTaskAttachmentsByUser(_ context.Context, _ uuid.UUID) ([]string, error) {
+	return nil, nil
+}
+func (m *mockIdempotencyQuerier) DeleteUserTags(_ context.Context, _ uuid.UUID) error { return nil }
+
 func (m *mockIdempotencyQuerier) CreateIdempotencyKey(_ context.Context, arg repository.CreateIdempotencyKeyParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

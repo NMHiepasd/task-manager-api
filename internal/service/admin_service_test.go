@@ -78,6 +78,17 @@ func (m *mockAdminQuerier) GetOutboxMetrics(context.Context) (repository.GetOutb
 	return repository.GetOutboxMetricsRow{}, nil
 }
 
+func (m *mockAdminQuerier) AnonymizeAndDeleteUser(context.Context, uuid.UUID) error { return nil }
+func (m *mockAdminQuerier) DeactivateUserWebhooks(context.Context, uuid.UUID) error { return nil }
+func (m *mockAdminQuerier) SoftDeletePersonalTasksByUser(context.Context, uuid.UUID) error {
+	return nil
+}
+
+func (m *mockAdminQuerier) DeletePersonalTaskAttachmentsByUser(context.Context, uuid.UUID) ([]string, error) {
+	return nil, nil
+}
+func (m *mockAdminQuerier) DeleteUserTags(context.Context, uuid.UUID) error { return nil }
+
 type mockAdminStore struct {
 	*mockAdminQuerier
 }

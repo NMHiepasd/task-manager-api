@@ -167,6 +167,19 @@ func (m *mockQuerierWithHooks) GetOutboxMetrics(context.Context) (repository.Get
 	return repository.GetOutboxMetricsRow{}, nil
 }
 
+func (m *mockQuerierWithHooks) AnonymizeAndDeleteUser(context.Context, uuid.UUID) error { return nil }
+
+func (m *mockQuerierWithHooks) DeactivateUserWebhooks(context.Context, uuid.UUID) error { return nil }
+
+func (m *mockQuerierWithHooks) SoftDeletePersonalTasksByUser(context.Context, uuid.UUID) error {
+	return nil
+}
+
+func (m *mockQuerierWithHooks) DeletePersonalTaskAttachmentsByUser(context.Context, uuid.UUID) ([]string, error) {
+	return nil, nil
+}
+func (m *mockQuerierWithHooks) DeleteUserTags(context.Context, uuid.UUID) error { return nil }
+
 func (m *mockQuerierWithHooks) CreateTag(ctx context.Context, arg repository.CreateTagParams) (repository.Tag, error) {
 	if m.createTagFn != nil {
 		return m.createTagFn(ctx, arg)

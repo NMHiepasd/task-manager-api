@@ -262,8 +262,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `queries/users.sql`, `internal/service/`, handler, router, test integration.
 
-- [ ] `DELETE /api/v1/me` (yêu cầu nhập lại mật khẩu): ẩn danh hóa user, thu hồi token, vô hiệu webhook, đưa job dọn attachment vào hàng đợi
-- [ ] Test: dữ liệu cá nhân bị xóa, bản ghi dùng chung không vỡ khóa ngoại
+- [x] `DELETE /api/v1/me` (yêu cầu nhập lại mật khẩu): ẩn danh hóa user, thu hồi token, vô hiệu webhook, đưa job dọn attachment vào hàng đợi
+- [x] Test: dữ liệu cá nhân bị xóa, bản ghi dùng chung không vỡ khóa ngoại
 
 **Xong khi:** test integration xanh.
 

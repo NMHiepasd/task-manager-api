@@ -92,3 +92,40 @@ SET role = $2,
 WHERE id = $1 AND deleted_at IS NULL
 RETURNING *;
 
+-- name: AnonymizeAndDeleteUser :exec
+UPDATE users
+SET email = 'deleted+' || id::text || '@deleted.invalid',
+    password_hash = '!deleted!',
+    full_name = 'Deleted User',
+    role = 'user',
+    failed_login_attempts = 0,
+    locked_until = NULL,
+    version = version + 1,
+    updated_at = CURRENT_TIMESTAMP,
+    deleted_at = CURRENT_TIMESTAMP
+WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: DeactivateUserWebhooks :exec
+UPDATE webhooks
+SET is_active = false,
+    updated_at = CURRENT_TIMESTAMP
+WHERE user_id = $1 AND is_active = true;
+
+-- name: SoftDeletePersonalTasksByUser :exec
+UPDATE tasks
+SET deleted_at = CURRENT_TIMESTAMP,
+    updated_at = CURRENT_TIMESTAMP
+WHERE creator_id = $1 AND project_id IS NULL AND deleted_at IS NULL;
+
+-- name: DeletePersonalTaskAttachmentsByUser :many
+DELETE FROM task_attachments ta
+USING tasks t
+WHERE ta.task_id = t.id
+  AND t.creator_id = $1
+  AND t.project_id IS NULL
+RETURNING ta.storage_key;
+
+-- name: DeleteUserTags :exec
+DELETE FROM tags
+WHERE user_id = $1;
+
