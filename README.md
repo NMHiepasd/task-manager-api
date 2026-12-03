@@ -455,6 +455,19 @@ docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml exec 
 
 All services in `docker-compose.prod.yml` share an `x-logging` anchor (`json-file`, `max-size: 10m`, `max-file: 5`, capped at 50 MB per container) to prevent disk exhaustion on single-node hosts. For multi-node or long-term log retention in a later phase, ship Docker `json-file` logs via **Promtail/Alloy → Grafana Loki** or **Filebeat → ELK** without changing application code (the API already emits structured JSON logs to stdout).
 
+### Production Resource Sizing (`docker-compose.prod.yml`)
+
+Each core service enforces `mem_limit` and `cpus` (overridable via `.env`) sized for a small single-node host (2–4 vCPU, 4 GB RAM). Redis `maxmemory` is kept strictly below its container `mem_limit` to leave headroom for AOF/fork overhead:
+
+| Service | `mem_limit` (Env) | `cpus` (Env) | Notes |
+| :--- | :--- | :--- | :--- |
+| `caddy` | `128m` (`CADDY_MEM_LIMIT`) | `0.50` (`CADDY_CPUS`) | TLS termination & reverse proxy |
+| `api` | `512m` (`API_MEM_LIMIT`) | `1.00` (`API_CPUS`) | Go HTTP API + Asynq worker + outbox relay |
+| `db` | `1024m` (`DB_MEM_LIMIT`) | `1.00` (`DB_CPUS`) | PostgreSQL 16 primary store |
+| `redis-queue` | `384m` (`REDIS_QUEUE_MEM_LIMIT`) | `0.50` (`REDIS_QUEUE_CPUS`) | `REDIS_QUEUE_MAXMEMORY=256mb` (< 384m) |
+| `redis-cache` | `192m` (`REDIS_CACHE_MEM_LIMIT`) | `0.25` (`REDIS_CACHE_CPUS`) | `REDIS_CACHE_MAXMEMORY=128mb` (< 192m) |
+| `minio` | `512m` (`MINIO_MEM_LIMIT`) | `0.50` (`MINIO_CPUS`) | Object storage for task attachments |
+
 ---
 
 ## Background Jobs & Task Scheduling (`asynq`)

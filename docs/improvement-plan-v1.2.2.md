@@ -189,9 +189,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docker-compose.prod.yml`, `.env.example`, `README.md`.
 
-- [ ] Đặt `mem_limit` và `cpus` cho api, db, redis-queue, redis-cache, minio, caddy; giá trị mặc định có thể ghi đè bằng biến env
-- [ ] Kiểm tra `REDIS_QUEUE_MAXMEMORY` và `REDIS_CACHE_MAXMEMORY` nhỏ hơn giới hạn bộ nhớ container tương ứng
-- [ ] Ghi bảng kích thước đề xuất trong README
+- [x] Đặt `mem_limit` và `cpus` cho api, db, redis-queue, redis-cache, minio, caddy; giá trị mặc định có thể ghi đè bằng biến env
+- [x] Kiểm tra `REDIS_QUEUE_MAXMEMORY` và `REDIS_CACHE_MAXMEMORY` nhỏ hơn giới hạn bộ nhớ container tương ứng
+- [x] Ghi bảng kích thước đề xuất trong README
 
 **Xong khi:** `docker stats` hiển thị giới hạn đúng (người dùng xác nhận).
 
