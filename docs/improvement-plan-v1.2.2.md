@@ -233,8 +233,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/transport/http/middleware/` (middleware mới), `internal/transport/http/router.go`, test.
 
-- [ ] Với nhóm route `/admin`, chạy sau middleware xác thực JWT để đọc role và trạng thái tài khoản hiện tại từ DB (không tin claim trong JWT)
-- [ ] Test: admin vừa bị hạ role hoặc vô hiệu hóa bị từ chối (403/401) ngay, không đợi access token hết hạn
+- [x] Với nhóm route `/admin`, chạy sau middleware xác thực JWT để đọc role và trạng thái tài khoản hiện tại từ DB (không tin claim trong JWT)
+- [x] Test: admin vừa bị hạ role hoặc vô hiệu hóa bị từ chối (403/401) ngay, không đợi access token hết hạn
 
 **Xong khi:** test xanh, route khác không bị ảnh hưởng hiệu năng.
 

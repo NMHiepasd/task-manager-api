@@ -329,6 +329,9 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			adminHandler := handler.NewAdminHandler(deps.AdminService)
 			adminGroup := v1.Group("/admin")
 			adminGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
+			if deps.DBPool != nil {
+				adminGroup.Use(middleware.VerifyRoleFromDB(repository.New(deps.DBPool)))
+			}
 			{
 				adminGroup.PATCH("/users/:id/role", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UpdateUserRole)
 				adminGroup.POST("/users/:id/unlock", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UnlockUser)
