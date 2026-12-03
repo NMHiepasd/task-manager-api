@@ -253,8 +253,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docs/adr/0025-data-retention-and-account-deletion.md`.
 
-- [ ] Thời hạn lưu cho outbox đã publish, deliveries, audit log, refresh token, task xóa mềm
-- [ ] Quy tắc xóa tài khoản: dữ liệu nào xóa, dữ liệu nào ẩn danh hóa
+- [x] Thời hạn lưu cho outbox đã publish, deliveries, audit log, refresh token, task xóa mềm
+- [x] Quy tắc xóa tài khoản: dữ liệu nào xóa, dữ liệu nào ẩn danh hóa
 
 **Xong khi:** chỉ có ADR.
 
