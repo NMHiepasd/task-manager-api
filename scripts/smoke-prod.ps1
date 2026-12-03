@@ -308,6 +308,14 @@ try {
             $ErrorActionPreference = $prevEAP
         }
         if ($hasRunningApi) {
+            # Reset auth rate-limit window on redis-cache so Test 8 admin login + relogin do not trip the 10 req/min IP limit
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                docker compose -f docker-compose.prod.yml exec -T redis-cache sh -c 'if [ -n "$CACHE_REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$CACHE_REDIS_PASSWORD" --scan --pattern "ratelimit:auth:*" | xargs -r redis-cli --no-auth-warning -a "$CACHE_REDIS_PASSWORD" DEL >/dev/null; else redis-cli --scan --pattern "ratelimit:auth:*" | xargs -r redis-cli DEL >/dev/null; fi' 2>$null | Out-Null
+            } finally {
+                $ErrorActionPreference = $prevEAP
+            }
             $smokeAdminEmail = "smoke_admin_${Timestamp}@example.com"
             $smokeAdminPass = "SmokeAdminPass123!"
             $adminRegBody = @{ email = $smokeAdminEmail; password = $smokeAdminPass; full_name = "Smoke Admin" } | ConvertTo-Json

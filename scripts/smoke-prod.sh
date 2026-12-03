@@ -336,6 +336,8 @@ fi
 ADMIN_UNLOCK_NOTE="lockout 401 verified; set ADMIN_TOKEN to also verify admin unlock"
 ADMIN_TOK="${ADMIN_TOKEN:-${SMOKE_ADMIN_TOKEN:-}}"
 if [ -z "${ADMIN_TOK}" ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running api -q 2>/dev/null)" ]; then
+    # Reset auth rate-limit window on redis-cache so Test 8 admin login + relogin do not trip the 10 req/min IP limit
+    docker compose -f docker-compose.prod.yml exec -T redis-cache sh -c 'if [ -n "$CACHE_REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$CACHE_REDIS_PASSWORD" --scan --pattern "ratelimit:auth:*" | xargs -r redis-cli --no-auth-warning -a "$CACHE_REDIS_PASSWORD" DEL >/dev/null; else redis-cli --scan --pattern "ratelimit:auth:*" | xargs -r redis-cli DEL >/dev/null; fi' 2>/dev/null || true
     SMOKE_ADMIN_EMAIL="smoke_admin_${TIMESTAMP}@example.com"
     SMOKE_ADMIN_PASS="SmokeAdminPass123!"
     ADMIN_REG_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/register" \
