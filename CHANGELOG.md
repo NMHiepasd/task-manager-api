@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.2.1] - 2026-11-29
 
-> **Release Note:** `v1.2.0` was never released as a production release because pre-release hardening uncovered outbox duplicate-delivery, lockout counter/enumeration, and webhook secret decryption issues. All `v1.2.0` work is consolidated and fixed in `v1.2.1`.
+> **Release Note:** Git tag `v1.2.0` exists as a historical pre-release/deprecated tag and is **superseded by `v1.2.1`** due to known defects uncovered during hardening: (1) outbox duplicate deliveries across concurrent API replicas, (2) account lockout counter reset/window bug and `423 Locked` user enumeration, (3) webhook secret decryption fallback signing with raw `enc:v1:` ciphertext, and (4) non-transactional outbox fallback branches in domain services. Do not deploy `v1.2.0`; use `v1.2.1` or later.
 
 ### Fixed
 - **Outbox Multi-Replica Deduplication (`000012_outbox_claim_lease`, Task P1–P5)**:
@@ -45,7 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.2.0] - 2026-11-27 *(Unreleased — consolidated into 1.2.1)*
+## [1.2.0] - 2026-11-27 *(Deprecated — superseded by `1.2.1`; do not deploy)*
+
+> **Deprecation Warning:** Tag `v1.2.0` has known bugs (outbox multi-replica duplicate delivery, lockout window/enumeration issue, webhook `enc:v1:` fallback signing, and non-transactional service fallbacks). Upgrade to `v1.2.1` or newer.
 
 ### Security
 - **AES-256-GCM Webhook Secret Encryption ([ADR-0020](docs/adr/0020-transactional-outbox-pattern.md))**:

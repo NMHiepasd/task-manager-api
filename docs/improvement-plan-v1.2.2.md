@@ -223,9 +223,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `CHANGELOG.md`, `README.md`, `docs/RELEASE_NOTES_v1.2.1.md`.
 
-- [ ] Sửa ghi chú trong CHANGELOG: tag `v1.2.0` tồn tại nhưng đã bị thay thế bởi `v1.2.1` do lỗi đã biết, nêu rõ các lỗi
+- [x] Sửa ghi chú trong CHANGELOG: tag `v1.2.0` tồn tại nhưng đã bị thay thế bởi `v1.2.1` do lỗi đã biết, nêu rõ các lỗi
 - [ ] Người dùng kiểm tra GHCR: đánh dấu GitHub Release `v1.2.0` là deprecated hoặc pre-release, và xóa image `1.2.0` nếu chắc chắn chưa ai dùng
-- [ ] Không xóa hay dời tag `v1.2.0`
+- [x] Không xóa hay dời tag `v1.2.0`
 
 **Xong khi:** tài liệu không còn mâu thuẫn với trạng thái tag.
 

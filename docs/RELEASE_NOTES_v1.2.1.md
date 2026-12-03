@@ -2,7 +2,7 @@
 
 **Release Date:** November 29, 2026  
 **Target Git Tag:** `v1.2.1`  
-**Previous Public Release:** `v1.1.1` *(Note: `v1.2.0` was never released publicly; its changes are consolidated and fixed in `v1.2.1`)*
+**Previous Public Release:** `v1.1.1` *(Note: Git tag `v1.2.0` exists as a deprecated tag and is **superseded by `v1.2.1`** due to known outbox duplicate-delivery, lockout counter/enumeration, and webhook secret decryption defects; do not deploy `v1.2.0`)*
 
 ---
 
