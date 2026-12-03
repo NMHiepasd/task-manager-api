@@ -468,6 +468,11 @@ Each core service enforces `mem_limit` and `cpus` (overridable via `.env`) sized
 | `redis-cache` | `192m` (`REDIS_CACHE_MEM_LIMIT`) | `0.25` (`REDIS_CACHE_CPUS`) | `REDIS_CACHE_MAXMEMORY=128mb` (< 192m) |
 | `minio` | `512m` (`MINIO_MEM_LIMIT`) | `0.50` (`MINIO_CPUS`) | Object storage for task attachments |
 
+### Network Segmentation (`docker-compose.prod.yml`)
+
+- **`frontend` (`172.28.0.0/16`)**: Connects `caddy` (`172.28.0.2`, matching `TRUSTED_PROXIES`) and `api` (giving `api` outbound internet egress for webhook delivery). Only `caddy` publishes ports `80` and `443` to the host.
+- **`backend` (`internal: true`)**: Connects `api`, `caddy` (for MinIO presigned download proxying), `db`, `redis-queue`, `redis-cache`, `minio`, and `backup` with no direct internet egress or host port exposure.
+
 ---
 
 ## Background Jobs & Task Scheduling (`asynq`)

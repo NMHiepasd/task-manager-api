@@ -32,8 +32,9 @@ services:
       api:
         condition: service_healthy
     networks:
-      task_network_prod:
+      frontend:
         ipv4_address: 172.28.0.2
+      backend:
 
   migration:
     image: migrate/migrate:v4.18.2@sha256:acded13a336f2b6f35fd9ce14a32834cf1e6b2a7887fe5dfc977b3e563eba39e
@@ -52,7 +53,7 @@ services:
       db:
         condition: service_healthy
     networks:
-      - task_network_prod
+      - backend
 
   api:
     image: ${IMAGE_NAME:-ghcr.io/nmhiepasd/task-manager-api}:${IMAGE_TAG:?IMAGE_TAG is required}
@@ -135,7 +136,8 @@ services:
       timeout: 3s
       retries: 3
     networks:
-      - task_network_prod
+      - frontend
+      - backend
 
   db:
     image: postgres:16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
@@ -158,7 +160,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - task_network_prod
+      - backend
 
   redis-queue:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
@@ -180,7 +182,7 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - task_network_prod
+      - backend
 
   redis-cache:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
@@ -200,7 +202,7 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - task_network_prod
+      - backend
 
   minio:
     image: cgr.dev/chainguard/minio:latest@sha256:59953701f8f8d0de81aab456f0b0b6c0a1804119415559bf7ede79d944108879
@@ -223,7 +225,7 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - task_network_prod
+      - backend
 
   backup:
     build:
@@ -264,7 +266,7 @@ services:
       retries: 3
       start_period: 30s
     networks:
-      - task_network_prod
+      - backend
 
 volumes:
   caddy_data:
@@ -275,10 +277,13 @@ volumes:
   backups_prod:
 
 networks:
-  task_network_prod:
+  frontend:
     driver: bridge
     ipam:
       config:
         - subnet: 172.28.0.0/16
           ip_range: 172.28.1.0/24
           gateway: 172.28.0.1
+  backend:
+    driver: bridge
+    internal: true

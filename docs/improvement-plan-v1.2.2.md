@@ -211,8 +211,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docker-compose.prod.yml`, `README.md`, smoke scripts.
 
-- [ ] Chỉ Caddy publish cổng 80 và 443; db, redis-queue, redis-cache, minio không publish cổng ra host
-- [ ] Tách mạng `frontend` (Caddy và api) và `backend` (`internal: true`, gồm api, db, redis-queue, redis-cache, minio); chỉ `api` có egress qua `frontend` để gọi webhook
+- [x] Chỉ Caddy publish cổng 80 và 443; db, redis-queue, redis-cache, minio không publish cổng ra host
+- [x] Tách mạng `frontend` (Caddy và api) và `backend` (`internal: true`, gồm api, db, redis-queue, redis-cache, minio); chỉ `api` có egress qua `frontend` để gọi webhook
 - [ ] Chạy lại smoke bước cách ly rate limit theo IP và kiểm tra gọi webhook ra ngoài sau khi đổi mạng
 
 **Xong khi:** smoke bước 11 và kiểm tra egress webhook PASS, người dùng xác nhận.

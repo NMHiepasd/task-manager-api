@@ -427,7 +427,7 @@ try {
     # 3. Source B Isolation: Request from a distinct client IP must NOT be throttled
     $sourceBStatus = "skipped"
     if (Get-Command docker -ErrorAction SilentlyContinue) {
-        $prodNet = docker network ls --filter "name=task_network_prod" --format "{{.Name}}" 2>$null | Select-Object -First 1
+        $prodNet = docker network ls --filter "name=frontend" --format "{{.Name}}" 2>$null | Select-Object -First 1
         if ($prodNet) {
             $bCode = & docker run --rm --network $prodNet curlimages/curl:latest -sk --resolve localhost:443:172.28.0.2 -o /dev/null -w "%{http_code}" -X POST "https://localhost:443/api/v1/auth/login" -H "Content-Type: application/json" -d '{\"email\":\"other@test.com\",\"password\":\"wrong\"}' 2>$null
             if ($bCode -eq "429") {
