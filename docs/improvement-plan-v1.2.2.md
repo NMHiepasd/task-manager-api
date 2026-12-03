@@ -199,9 +199,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docker-compose.prod.yml`, `Dockerfile` (nếu cần), smoke scripts.
 
-- [ ] `security_opt: no-new-privileges:true` cho mọi service; api thêm `read_only: true`, `tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]`, `cap_drop: [ALL]`
-- [ ] Caddy chỉ giữ cap cần thiết (`NET_BIND_SERVICE`)
-- [ ] Smoke: ghi vào file hệ thống của api bị từ chối; api vẫn chạy bình thường (upload, webhook, migrate)
+- [x] `security_opt: no-new-privileges:true` cho mọi service; api thêm `read_only: true`, `tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]`, `cap_drop: [ALL]`
+- [x] Caddy chỉ giữ cap cần thiết (`NET_BIND_SERVICE`)
+- [x] Smoke: ghi vào file hệ thống của api bị từ chối; api vẫn chạy bình thường (upload, webhook, migrate)
 
 **Xong khi:** smoke đầy đủ vẫn PASS.
 

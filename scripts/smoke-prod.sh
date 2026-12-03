@@ -67,7 +67,7 @@ json_extract() {
 # ------------------------------------------------------------------------------
 # Test 1: Readiness Probe (/readyz)
 # ------------------------------------------------------------------------------
-echo -n "[1/12] Checking service readiness (/readyz)... "
+echo -n "[1/13] Checking service readiness (/readyz)... "
 READYZ_CODE=$(curl -skL -o "${TEMP_DIR}/readyz.json" -w "%{http_code}" "${BASE_URL}/readyz")
 if [ "${READYZ_CODE}" -ne 200 ]; then
     echo "FAILED (HTTP ${READYZ_CODE})"
@@ -80,7 +80,7 @@ echo "PASSED (HTTP 200, status: ${READYZ_STATUS})"
 # ------------------------------------------------------------------------------
 # Test 2: Caddy Shielding (/metrics, /swagger, /debug/pprof return 403 Forbidden)
 # ------------------------------------------------------------------------------
-echo -n "[2/12] Verifying Caddy blocks public /metrics and /swagger... "
+echo -n "[2/13] Verifying Caddy blocks public /metrics and /swagger... "
 METRICS_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/metrics")
 SWAGGER_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/swagger/index.html")
 PPROF_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/debug/pprof/")
@@ -109,7 +109,7 @@ echo "PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403, /grafana: 403)"
 # ------------------------------------------------------------------------------
 SMOKE_EMAIL="smoke_${TIMESTAMP}@example.com"
 SMOKE_PASSWORD="Password123!Secure"
-echo -n "[3/12] Testing user registration and authentication... "
+echo -n "[3/13] Testing user registration and authentication... "
 
 # Register
 REG_CODE=$(curl -skL -o "${TEMP_DIR}/reg.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/register" \
@@ -150,7 +150,7 @@ echo "PASSED (Registered ${SMOKE_EMAIL}, JWT verified)"
 # ------------------------------------------------------------------------------
 # Test 4: Task Creation & Attachment Upload
 # ------------------------------------------------------------------------------
-echo -n "[4/12] Creating task and uploading file attachment... "
+echo -n "[4/13] Creating task and uploading file attachment... "
 
 # Create Task
 TASK_CODE=$(curl -skL -o "${TEMP_DIR}/task.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/tasks" \
@@ -189,7 +189,7 @@ echo "PASSED (Task ${TASK_ID}, Attachment ${ATTACHMENT_ID})"
 # ------------------------------------------------------------------------------
 # Test 5: Presigned URL Generation and Direct Download
 # ------------------------------------------------------------------------------
-echo -n "[5/12] Generating presigned URL and verifying download... "
+echo -n "[5/13] Generating presigned URL and verifying download... "
 
 PRESIGNED_CODE=$(curl -skL -o "${TEMP_DIR}/presigned.json" -w "%{http_code}" \
     "${BASE_URL}/api/v1/tasks/${TASK_ID}/attachments/${ATTACHMENT_ID}?presigned=true" \
@@ -238,7 +238,7 @@ echo "PASSED (Presigned download verified & PUT/DELETE rejected with 405/403)"
 # ------------------------------------------------------------------------------
 # Test 6: Webhook Anti-SSRF Protection (Block loopback / metadata / internal IP)
 # ------------------------------------------------------------------------------
-echo -n "[6/12] Verifying Webhook Anti-SSRF protections... "
+echo -n "[6/13] Verifying Webhook Anti-SSRF protections... "
 
 SSRF_1=$(curl -skL -o "${TEMP_DIR}/ssrf1.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/webhooks" \
     -H "Authorization: Bearer ${AUTH_TOKEN}" \
@@ -267,7 +267,7 @@ echo "PASSED (127.0.0.1, 169.254.x, 10.x all rejected with HTTP 422/400)"
 # ------------------------------------------------------------------------------
 # Test 7: Webhook Registration and V2 Signature Verification (Task G3b)
 # ------------------------------------------------------------------------------
-echo -n "[7/12] Testing Webhook registration, V2 delivery & replay tolerance... "
+echo -n "[7/13] Testing Webhook registration, V2 delivery & replay tolerance... "
 
 WEBHOOK_SECRET="smoke-secret-key-minimum-32-characters-long!!"
 TARGET_WEBHOOK_URL="${SMOKE_WEBHOOK_URL:-https://example.com/webhook}"
@@ -303,7 +303,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 8: Account Lockout & Admin Unlock (ADR-0022 / Task S3)
 # ------------------------------------------------------------------------------
-echo -n "[8/12] Testing account lockout (uniform 401) & admin unlock... "
+echo -n "[8/13] Testing account lockout (uniform 401) & admin unlock... "
 LOCKOUT_EMAIL="smoke_lockout_${TIMESTAMP}@example.com"
 LOCKOUT_PASS="LockoutPass123!"
 LOCKOUT_REG_CODE=$(curl -skL -o "${TEMP_DIR}/lockout_reg.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/register" \
@@ -369,7 +369,7 @@ run_prod_sql() {
 # ------------------------------------------------------------------------------
 # Test 9: Webhook Secret Encryption at Rest Check (enc:v1:)
 # ------------------------------------------------------------------------------
-echo -n "[9/12] Verifying webhook secret in DB uses enc:v1: ciphertext... "
+echo -n "[9/13] Verifying webhook secret in DB uses enc:v1: ciphertext... "
 DB_SECRET=$(run_prod_sql "SELECT secret FROM webhooks WHERE id = '${WEBHOOK_ID}';" || echo "__NO_DB__")
 if [ "${DB_SECRET}" = "__NO_DB__" ]; then
     echo "PASSED (skipped DB check: no running compose db or DATABASE_URL)"
@@ -388,7 +388,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 10: Two-Replica Outbox Delivery Deduplication (--scale api=2)
 # ------------------------------------------------------------------------------
-echo -n "[10/12] Verifying 2-replica API outbox deduplication (--scale api=2)... "
+echo -n "[10/13] Verifying 2-replica API outbox deduplication (--scale api=2)... "
 if [ "${SMOKE_SKIP_SCALE:-false}" != "true" ] && command -v docker >/dev/null 2>&1 && docker compose -f docker-compose.prod.yml ps --status running db >/dev/null 2>&1; then
     BEFORE_COUNT=$(run_prod_sql "SELECT COUNT(*) FROM webhook_deliveries WHERE webhook_id = '${WEBHOOK_ID}' AND event_type = 'task.created';" || echo "0")
     docker compose -f docker-compose.prod.yml up -d --scale api=2 --no-recreate >/dev/null 2>&1
@@ -432,7 +432,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 11: Client IP Rate Limiter Isolation & Anti-Spoofing Verification (Task G3a)
 # ------------------------------------------------------------------------------
-echo -n "[11/12] Testing rate limit isolation by Client IP & anti-spoofing... "
+echo -n "[11/13] Testing rate limit isolation by Client IP & anti-spoofing... "
 BURST_BODY='{"email":"invalid_burst@test.com","password":"wrongpassword123"}'
 RATE_LIMIT_TRIGGERED=false
 
@@ -489,7 +489,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 12: Redis Queue (noeviction + AOF) & Cache (allkeys-lru, no AOF)
 # ------------------------------------------------------------------------------
-echo -n "[12/12] Verifying redis-queue and redis-cache policies... "
+echo -n "[12/13] Verifying redis-queue and redis-cache policies... "
 if command -v docker >/dev/null 2>&1 && docker compose -f docker-compose.prod.yml ps --status running redis-queue >/dev/null 2>&1; then
     QUEUE_POLICY=$(docker compose -f docker-compose.prod.yml exec -T redis-queue sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET maxmemory-policy; else redis-cli --raw CONFIG GET maxmemory-policy; fi' 2>/dev/null | tr -d '\r' | tail -n 1 || true)
     QUEUE_AOF=$(docker compose -f docker-compose.prod.yml exec -T redis-queue sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET appendonly; else redis-cli --raw CONFIG GET appendonly; fi' 2>/dev/null | tr -d '\r' | tail -n 1 || true)
@@ -508,9 +508,24 @@ else
     echo "PASSED (skipped Redis config check: docker compose prod redis-queue not detected)"
 fi
 
+# ------------------------------------------------------------------------------
+# Test 13: API Read-Only Root Filesystem Verification
+# ------------------------------------------------------------------------------
+echo -n "[13/13] Verifying API container root filesystem is read-only... "
+if command -v docker >/dev/null 2>&1 && docker compose -f docker-compose.prod.yml ps --status running api -q >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running api -q 2>/dev/null)" ]; then
+    if docker compose -f docker-compose.prod.yml exec -T api sh -c 'touch /app/readonly_smoke_test 2>/dev/null'; then
+        docker compose -f docker-compose.prod.yml exec -T api rm -f /app/readonly_smoke_test >/dev/null 2>&1 || true
+        echo "FAILED: API container allowed write to /app (expected read-only rootfs)"
+        exit 1
+    fi
+    echo "PASSED (write to /app rejected)"
+else
+    echo "PASSED (skipped read-only check: docker compose prod api not detected)"
+fi
+
 echo ""
 echo "========================================================================"
-echo "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [12/12 PASSED]"
+echo "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [13/13 PASSED]"
 echo "  Date:    ${DATE_UTC}"
 echo "  Commit:  ${COMMIT_SHA}"
 echo "  Result:  SUCCESS - STACK FULLY FUNCTIONAL AND SECURED"
