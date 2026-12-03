@@ -242,8 +242,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `CHANGELOG.md`, `scripts/smoke-prod.sh`, `scripts/smoke-prod.ps1`, `docs/smoke-test.md`.
 
-- [ ] CHANGELOG: sửa `processing_started_at` thành `locked_at`
-- [ ] Smoke bước khóa tài khoản tự tạo admin (qua CLI `create-admin` trong container), lấy token, và xác minh unlock thay vì chỉ cảnh báo thiếu `ADMIN_TOKEN`
+- [x] CHANGELOG: sửa `processing_started_at` thành `locked_at`
+- [x] Smoke bước khóa tài khoản tự tạo admin (qua CLI `create-admin` trong container), lấy token, và xác minh unlock thay vì chỉ cảnh báo thiếu `ADMIN_TOKEN`
 
 **Xong khi:** smoke chạy đầy đủ không cần đặt biến thủ công.
 

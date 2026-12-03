@@ -18,11 +18,15 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Compile optimized static binary with injected version
+# Compile optimized static binaries with injected version
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -trimpath \
     -ldflags="-s -w -X main.version=${VERSION}" \
-    -o /build/bin/server ./cmd/api
+    -o /build/bin/server ./cmd/api && \
+    CGO_ENABLED=0 GOOS=linux go build \
+    -trimpath \
+    -ldflags="-s -w" \
+    -o /build/bin/create-admin ./cmd/tools/create-admin
 
 # ==========================================
 # Stage 2: Minimal Production Runtime (Pinned by immutable sha256 digest)
@@ -37,8 +41,9 @@ RUN apk --no-cache upgrade && apk --no-cache add ca-certificates tzdata
 # Create secure non-root user and group
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
-# Copy compiled binary from builder
+# Copy compiled binaries from builder
 COPY --from=builder --chown=appuser:appgroup /build/bin/server /app/server
+COPY --from=builder --chown=appuser:appgroup /build/bin/create-admin /app/create-admin
 
 # Run as non-root user
 USER appuser:appgroup

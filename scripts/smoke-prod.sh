@@ -335,6 +335,29 @@ fi
 
 ADMIN_UNLOCK_NOTE="lockout 401 verified; set ADMIN_TOKEN to also verify admin unlock"
 ADMIN_TOK="${ADMIN_TOKEN:-${SMOKE_ADMIN_TOKEN:-}}"
+if [ -z "${ADMIN_TOK}" ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running api -q 2>/dev/null)" ]; then
+    SMOKE_ADMIN_EMAIL="smoke_admin_${TIMESTAMP}@example.com"
+    SMOKE_ADMIN_PASS="SmokeAdminPass123!"
+    ADMIN_REG_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/register" \
+        -H "Content-Type: application/json" \
+        -d "{\"email\":\"${SMOKE_ADMIN_EMAIL}\",\"password\":\"${SMOKE_ADMIN_PASS}\",\"full_name\":\"Smoke Admin\"}")
+    if [ "${ADMIN_REG_CODE}" -ne 201 ]; then
+        echo "FAILED registering smoke admin user (HTTP ${ADMIN_REG_CODE})"
+        exit 1
+    fi
+    if ! docker compose -f docker-compose.prod.yml exec -T api /app/create-admin --email "${SMOKE_ADMIN_EMAIL}" >/dev/null 2>&1; then
+        echo "FAILED promoting smoke admin via /app/create-admin"
+        exit 1
+    fi
+    ADMIN_LOGIN_CODE=$(curl -skL -o "${TEMP_DIR}/admin_login.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/login" \
+        -H "Content-Type: application/json" \
+        -d "{\"email\":\"${SMOKE_ADMIN_EMAIL}\",\"password\":\"${SMOKE_ADMIN_PASS}\"}")
+    if [ "${ADMIN_LOGIN_CODE}" -ne 200 ]; then
+        echo "FAILED logging in as promoted smoke admin (HTTP ${ADMIN_LOGIN_CODE})"
+        exit 1
+    fi
+    ADMIN_TOK=$(json_extract "data.get('access_token') or data.get('data', {}).get('access_token', '')" < "${TEMP_DIR}/admin_login.json" 2>/dev/null || jq -r '.access_token // .data.access_token' "${TEMP_DIR}/admin_login.json")
+fi
 if [ -n "${ADMIN_TOK}" ] && [ -n "${LOCKOUT_USER_ID}" ]; then
     UNLOCK_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/admin/users/${LOCKOUT_USER_ID}/unlock" \
         -H "Authorization: Bearer ${ADMIN_TOK}")

@@ -297,6 +297,41 @@ try {
 
     $adminUnlockNote = "lockout 401 verified; set ADMIN_TOKEN to also verify admin unlock"
     $adminTok = if ($env:ADMIN_TOKEN) { $env:ADMIN_TOKEN } else { $env:SMOKE_ADMIN_TOKEN }
+    if (-not $adminTok -and (Get-Command docker -ErrorAction SilentlyContinue)) {
+        $hasRunningApi = $false
+        $prevEAP = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $runningApiId = docker compose -f docker-compose.prod.yml ps --status running api -q 2>$null
+            if ($runningApiId) { $hasRunningApi = $true }
+        } finally {
+            $ErrorActionPreference = $prevEAP
+        }
+        if ($hasRunningApi) {
+            $smokeAdminEmail = "smoke_admin_${Timestamp}@example.com"
+            $smokeAdminPass = "SmokeAdminPass123!"
+            $adminRegBody = @{ email = $smokeAdminEmail; password = $smokeAdminPass; full_name = "Smoke Admin" } | ConvertTo-Json
+            $adminRegCode = Invoke-CurlPostJson -Url "$BaseUrl/api/v1/auth/register" -JsonBody $adminRegBody
+            if ($adminRegCode -ne "201") { throw "Failed registering smoke admin user (HTTP $adminRegCode)" }
+
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                docker compose -f docker-compose.prod.yml exec -T api /app/create-admin --email $smokeAdminEmail 2>&1 | Out-Null
+                $promoteExit = $LASTEXITCODE
+            } finally {
+                $ErrorActionPreference = $prevEAP
+            }
+            if ($promoteExit -ne 0) { throw "Failed promoting smoke admin via /app/create-admin (exit $promoteExit)" }
+
+            $adminLoginOut = Join-Path $TempDir "admin_login.json"
+            $adminLoginBody = @{ email = $smokeAdminEmail; password = $smokeAdminPass } | ConvertTo-Json
+            $adminLoginCode = Invoke-CurlPostJson -Url "$BaseUrl/api/v1/auth/login" -JsonBody $adminLoginBody -OutPath $adminLoginOut
+            if ($adminLoginCode -ne "200") { throw "Failed logging in as promoted smoke admin (HTTP $adminLoginCode)" }
+            $adminLoginJson = Get-Content $adminLoginOut -Raw | ConvertFrom-Json
+            $adminTok = if ($adminLoginJson.data.access_token) { $adminLoginJson.data.access_token } else { $adminLoginJson.access_token }
+        }
+    }
     if ($adminTok -and $lockoutUserId) {
         $unlockCode = Invoke-CurlPostJson -Url "$BaseUrl/api/v1/admin/users/$lockoutUserId/unlock" -JsonBody "{}" -Token $adminTok
         if ($unlockCode -ne "200") { throw "Admin unlock returned HTTP $unlockCode" }

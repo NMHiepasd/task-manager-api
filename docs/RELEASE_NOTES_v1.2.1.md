@@ -20,7 +20,7 @@ Task Manager API **v1.2.1** resolves all pre-release reliability and security fi
 ## What's Changed
 
 ### Fixed
-- **Outbox Duplicate Delivery**: Replaced `FetchPendingOutboxEvents` + post-fetch update with atomic `ClaimOutboxEvents` (`status = 'processing'`, `processing_started_at = NOW()`, `FOR UPDATE SKIP LOCKED`) and `ReclaimStaleOutboxEvents` after `OUTBOX_LEASE_SECONDS`.
+- **Outbox Duplicate Delivery**: Replaced `FetchPendingOutboxEvents` + post-fetch update with atomic `ClaimOutboxEvents` (`status = 'processing'`, `locked_at = NOW()`, `FOR UPDATE SKIP LOCKED`) and `ReclaimStaleOutboxEvents` after `OUTBOX_LEASE_SECONDS`.
 - **Account Lockout Counter & Login Response**: Fixed `RecordFailedLogin` sliding-window reset logic, made threshold/duration/window configurable (`AUTH_LOCKOUT_*`), and standardized locked-account login responses to `401 Unauthorized` with dummy bcrypt hashing.
 - **Webhook Secret Decryption**: Removed fallback that could sign payloads with `enc:v1:` ciphertext; legacy plaintext secrets require `WEBHOOK_ALLOW_LEGACY_PLAINTEXT=true` during migration only.
 - **Service Transaction Consistency**: Removed all non-transactional `else` outbox/membership fallbacks across `TaskService`, `CommentService`, `AttachmentService`, and `ProjectService`, and deleted unused `DispatchEvent` dead code.
@@ -47,7 +47,7 @@ Task Manager API **v1.2.1** resolves all pre-release reliability and security fi
 
 ## Database Migrations
 
-- **`000012_outbox_claim_lease`**: Adds `processing_started_at` and updates `outbox_events` status constraint/indexes for atomic claiming.
+- **`000012_outbox_claim_lease`**: Adds `locked_at` and updates `outbox_events` status constraint/indexes for atomic claiming.
 - **`000013_audit_logs`**: Creates `audit_logs` table with keyset pagination indexes.
 
 ---

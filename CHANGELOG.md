@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Outbox Multi-Replica Deduplication (`000012_outbox_claim_lease`, Task P1–P5)**:
-  - Replaced non-atomic `FetchPendingOutboxEvents` + separate status update with atomic `ClaimOutboxEvents` (`status = 'processing'`, `processing_started_at = NOW()`, `FOR UPDATE SKIP LOCKED`), eliminating duplicate deliveries across concurrent API replicas.
+  - Replaced non-atomic `FetchPendingOutboxEvents` + separate status update with atomic `ClaimOutboxEvents` (`status = 'processing'`, `locked_at = NOW()`, `FOR UPDATE SKIP LOCKED`), eliminating duplicate deliveries across concurrent API replicas.
   - Added automatic stale-lease reclamation (`ReclaimStaleOutboxEvents`) after `OUTBOX_LEASE_SECONDS` and verified with two-replica integration and smoke tests.
 - **Account Lockout Counter & Anti-Enumeration ([ADR-0022](docs/adr/0022-login-response-and-lockout-abuse.md), Task Q1–Q3b)**:
   - Fixed `RecordFailedLogin` SQL to reset the counter when `last_failed_login_at` falls outside `AUTH_LOCKOUT_WINDOW` or after an expired lockout, using configurable `AUTH_LOCKOUT_THRESHOLD`, `AUTH_LOCKOUT_DURATION`, and `AUTH_LOCKOUT_WINDOW`.
