@@ -282,8 +282,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docs/performance.md`, `scripts/k6/`.
 
-- [ ] Người dùng chạy lại k6 (login, list task, tạo task) trên commit candidate, so sánh với số liệu v1.1.x
-- [ ] Ghi p95, RPS, tỉ lệ lỗi và nhận xét về tác động của relay, lockout, RBAC
+- [x] Người dùng chạy lại k6 (login, list task, tạo task) trên commit candidate, so sánh với số liệu v1.1.x
+- [x] Ghi p95, RPS, tỉ lệ lỗi và nhận xét về tác động của relay, lockout, RBAC
 
 **Xong khi:** có bảng so sánh gắn với commit.
 
