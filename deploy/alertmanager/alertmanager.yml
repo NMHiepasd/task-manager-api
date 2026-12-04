@@ -18,6 +18,8 @@ receivers:
     slack_configs:
       - api_url_file: "/etc/alertmanager/secrets/slack_webhook_url"
         send_resolved: true
+        color: '{{ if eq .Status "firing" }}#dc2626{{ else }}#16a34a{{ end }}'
+        title_link: ""
         title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
         text: >-
           {{ range .Alerts }}
@@ -29,6 +31,8 @@ receivers:
     slack_configs:
       - api_url_file: "/etc/alertmanager/secrets/slack_webhook_url"
         send_resolved: true
+        color: '{{ if eq .Status "firing" }}#dc2626{{ else }}#16a34a{{ end }}'
+        title_link: ""
         title: '[CRITICAL {{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
         text: >-
           {{ range .Alerts }}

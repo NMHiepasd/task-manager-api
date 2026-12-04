@@ -105,8 +105,8 @@ To test real alert delivery:
 ### Recorded Test Alert
 
 ```text
-Date (UTC):  pending
-Commit:      pending
-Channel:     Slack / Discord / Telegram
-Result:      Paste confirmation / screenshot summary here after testing APIDown.
+Date (UTC):  2026-12-04 09:04:46Z
+Commit:      39f31a0 (with alertmanager.yml title_link="" Discord /slack fix)
+Channel:     Discord (/slack webhook)
+Result:      APIDown entered firing when api stopped; Alertmanager dispatched notification to Discord with 0 delivery errors; api restarted and /readyz recovered 200.
 ```

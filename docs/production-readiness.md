@@ -22,7 +22,7 @@ This checklist tracks single-node production readiness for **Task Manager API `v
 
 - [x] **Production Monitoring Overlay**: [`docker-compose.monitoring.yml`](../docker-compose.monitoring.yml) runs Prometheus (`deploy/prometheus/prometheus.prod.yml`), Alertmanager (`deploy/alertmanager/alertmanager.yml`), Grafana, `postgres-exporter`, and `redis-exporter` on internal networks.
 - [x] **Prometheus Target & Alert Evaluation**: Smoke Test `[15/15]` verified `task-manager-api` target `UP` and `APIDown` entering `pending` when `api` is stopped on commit `38e09e4` ([`docs/smoke-test.md`](smoke-test.md#L78-L120)).
-- [ ] **Live Alert Delivery Confirmation (Operator Gate — X5)**: Operator confirms a real test `APIDown` notification arrived on Slack/Discord/Telegram and records it in [`docs/runbooks/alerts.md`](runbooks/alerts.md#L97-L112).
+- [x] **Live Alert Delivery Confirmation (Operator Gate — X5)**: Verified `APIDown` firing and Alertmanager delivery to Discord (`/slack`) with zero errors in [`docs/runbooks/alerts.md`](runbooks/alerts.md#L97-L112).
 
 ## 4. Container Hardening, Resources & Network Isolation
 
