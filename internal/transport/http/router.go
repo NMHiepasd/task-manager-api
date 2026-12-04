@@ -226,6 +226,17 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			meGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
 				meGroup.DELETE("", userHandler.DeleteMe)
+
+				exportLimiter := middleware.NewRateLimiter(
+					deps.Cache,
+					"export",
+					5,
+					time.Minute,
+					rate.Every(12*time.Second),
+					2,
+					deps.Logger,
+				)
+				meGroup.GET("/export", exportLimiter.Middleware(), userHandler.ExportMe)
 			}
 		}
 

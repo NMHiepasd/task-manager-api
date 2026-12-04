@@ -85,6 +85,13 @@ definitions:
     required:
     - title
     type: object
+  internal_transport_http_handler.DeleteAccountRequest:
+    properties:
+      password:
+        type: string
+    required:
+    - password
+    type: object
   internal_transport_http_handler.LoginRequest:
     properties:
       email:
@@ -313,6 +320,82 @@ definitions:
       secret:
         type: string
       url:
+        type: string
+    type: object
+  task-manager-api_internal_service.ExportCommentSummary:
+    properties:
+      content:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      task_id:
+        type: string
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  task-manager-api_internal_service.ExportDataResponse:
+    properties:
+      comments:
+        items:
+          $ref: '#/definitions/task-manager-api_internal_service.ExportCommentSummary'
+        type: array
+      exported_at:
+        type: string
+      projects:
+        items:
+          $ref: '#/definitions/task-manager-api_internal_service.ExportProjectSummary'
+        type: array
+      tasks:
+        items:
+          $ref: '#/definitions/task-manager-api_internal_service.ExportTaskSummary'
+        type: array
+      user:
+        $ref: '#/definitions/task-manager-api_internal_service.UserResponse'
+    type: object
+  task-manager-api_internal_service.ExportProjectSummary:
+    properties:
+      color:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      owner_id:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  task-manager-api_internal_service.ExportTaskSummary:
+    properties:
+      assignee_id:
+        type: string
+      created_at:
+        type: string
+      creator_id:
+        type: string
+      description:
+        type: string
+      due_date:
+        type: string
+      id:
+        type: string
+      priority:
+        type: string
+      project_id:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+      updated_at:
         type: string
     type: object
   task-manager-api_internal_service.PaginatedAuditEventsResponse:
@@ -849,6 +932,70 @@ paths:
       summary: Register a new user
       tags:
       - auth
+  /api/v1/me:
+    delete:
+      consumes:
+      - application/json
+      description: Verify current password, anonymize user PII, revoke tokens, deactivate
+        webhooks, and enqueue personal attachment cleanup
+      parameters:
+      - description: Current password confirmation
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_transport_http_handler.DeleteAccountRequest'
+      produces:
+      - application/problem+json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Delete current user account
+      tags:
+      - users
+  /api/v1/me/export:
+    get:
+      description: Returns a JSON bundle of the authenticated user's profile, projects,
+        tasks, and comments
+      produces:
+      - application/json
+      - application/problem+json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/task-manager-api_internal_service.ExportDataResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/internal_transport_http_handler.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Export personal user data
+      tags:
+      - users
   /api/v1/projects:
     get:
       description: Retrieve paginated projects using keyset cursor or offset paging

@@ -129,3 +129,24 @@ RETURNING ta.storage_key;
 DELETE FROM tags
 WHERE user_id = $1;
 
+-- name: ExportUserProjects :many
+SELECT DISTINCT p.*
+FROM projects p
+LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = $1
+WHERE p.deleted_at IS NULL
+  AND (p.owner_id = $1 OR pm.user_id = $1)
+ORDER BY p.created_at DESC;
+
+-- name: ExportUserTasks :many
+SELECT *
+FROM tasks
+WHERE deleted_at IS NULL
+  AND (creator_id = $1 OR assignee_id = $1)
+ORDER BY created_at DESC;
+
+-- name: ExportUserComments :many
+SELECT *
+FROM task_comments
+WHERE user_id = $1
+ORDER BY created_at DESC;
+

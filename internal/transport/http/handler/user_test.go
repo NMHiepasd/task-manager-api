@@ -17,6 +17,7 @@ import (
 type mockUserService struct {
 	getProfileFn    func(ctx context.Context, userID uuid.UUID) (*service.UserResponse, error)
 	deleteAccountFn func(ctx context.Context, userID uuid.UUID, password string) error
+	exportDataFn    func(ctx context.Context, userID uuid.UUID) (*service.ExportDataResponse, error)
 }
 
 func (m *mockUserService) GetProfile(ctx context.Context, userID uuid.UUID) (*service.UserResponse, error) {
@@ -31,6 +32,13 @@ func (m *mockUserService) DeleteAccount(ctx context.Context, userID uuid.UUID, p
 		return m.deleteAccountFn(ctx, userID, password)
 	}
 	return nil
+}
+
+func (m *mockUserService) ExportData(ctx context.Context, userID uuid.UUID) (*service.ExportDataResponse, error) {
+	if m.exportDataFn != nil {
+		return m.exportDataFn(ctx, userID)
+	}
+	return nil, nil
 }
 
 func TestUserHandler_GetMe(t *testing.T) {

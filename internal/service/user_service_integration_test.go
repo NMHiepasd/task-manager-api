@@ -231,3 +231,119 @@ func TestIntegration_DeleteAccount_AnonymizesUserAndPreservesSharedRecords(t *te
 	require.NoError(t, err)
 	assert.Equal(t, "Important shared decision", commentContent)
 }
+
+func TestIntegration_ExportData_ScopedToCallerOnly_And_RateLimited(t *testing.T) {
+	ctx := context.Background()
+	pwdHasher := hasher.NewBcryptHasher(4)
+	tokenMaker, err := token.NewJWTMaker("12345678901234567890123456789012")
+	require.NoError(t, err)
+
+	authSvc := service.NewAuthService(
+		testStore,
+		pwdHasher,
+		tokenMaker,
+		15*time.Minute,
+		24*time.Hour,
+		service.WithLockoutPolicy(5, 15*time.Minute, 15*time.Minute),
+	)
+	userSvc := service.NewUserService(testStore, cache.NewNoopCache(), service.WithUserPasswordHasher(pwdHasher))
+
+	regA, err := authSvc.Register(ctx, service.RegisterInput{
+		Email:    "export-a-" + uuid.New().String()[:8] + "@example.com",
+		Password: "ExportPass123!",
+		FullName: "Export User A",
+	})
+	require.NoError(t, err)
+
+	regB, err := authSvc.Register(ctx, service.RegisterInput{
+		Email:    "export-b-" + uuid.New().String()[:8] + "@example.com",
+		Password: "ExportPass123!",
+		FullName: "Export User B",
+	})
+	require.NoError(t, err)
+
+	// User A data
+	projA, err := testStore.CreateProject(ctx, repository.CreateProjectParams{OwnerID: regA.User.ID, Name: "Project Alpha"})
+	require.NoError(t, err)
+	taskA, err := testStore.CreateTask(ctx, repository.CreateTaskParams{
+		ProjectID: pgtype.UUID{Bytes: projA.ID, Valid: true},
+		CreatorID: regA.User.ID,
+		Title:     "Task Alpha",
+		Status:    "todo",
+		Priority:  "medium",
+	})
+	require.NoError(t, err)
+	commentA, err := testStore.CreateTaskComment(ctx, repository.CreateTaskCommentParams{
+		TaskID:  taskA.ID,
+		UserID:  regA.User.ID,
+		Content: "Comment Alpha",
+	})
+	require.NoError(t, err)
+
+	// User B private data (must NOT leak into User A's export)
+	projB, err := testStore.CreateProject(ctx, repository.CreateProjectParams{OwnerID: regB.User.ID, Name: "Project Beta Secret"})
+	require.NoError(t, err)
+	taskB, err := testStore.CreateTask(ctx, repository.CreateTaskParams{
+		ProjectID: pgtype.UUID{Bytes: projB.ID, Valid: true},
+		CreatorID: regB.User.ID,
+		Title:     "Task Beta Secret",
+		Status:    "todo",
+		Priority:  "high",
+	})
+	require.NoError(t, err)
+	commentB, err := testStore.CreateTaskComment(ctx, repository.CreateTaskCommentParams{
+		TaskID:  taskB.ID,
+		UserID:  regB.User.ID,
+		Content: "Comment Beta Secret",
+	})
+	require.NoError(t, err)
+
+	router := transportHttp.NewRouter(transportHttp.RouterDependencies{
+		Config:      &config.Config{AppEnv: "test", RequestTimeout: 30 * time.Second},
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		DBPool:      testPool,
+		UserService: userSvc,
+		TokenMaker:  tokenMaker,
+	})
+
+	// 1. Unauthenticated -> 401
+	unauthReq := httptest.NewRequest(http.MethodGet, "/api/v1/me/export", nil)
+	unauthRec := httptest.NewRecorder()
+	router.ServeHTTP(unauthRec, unauthReq)
+	require.Equal(t, http.StatusUnauthorized, unauthRec.Code)
+
+	// 2. Authenticated User A -> 200 with only User A's data
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/me/export", nil)
+	req.Header.Set("Authorization", "Bearer "+regA.AccessToken)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var exported service.ExportDataResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &exported))
+	assert.Equal(t, regA.User.ID, exported.User.ID)
+	assert.Equal(t, regA.User.Email, exported.User.Email)
+	assert.Len(t, exported.Projects, 1)
+	assert.Equal(t, projA.ID, exported.Projects[0].ID)
+	assert.Len(t, exported.Tasks, 1)
+	assert.Equal(t, taskA.ID, exported.Tasks[0].ID)
+	assert.Len(t, exported.Comments, 1)
+	assert.Equal(t, commentA.ID, exported.Comments[0].ID)
+	assert.NotContains(t, rec.Body.String(), projB.ID.String())
+	assert.NotContains(t, rec.Body.String(), taskB.ID.String())
+	assert.NotContains(t, rec.Body.String(), commentB.ID.String())
+
+	// 3. Rate limit enforced on rapid repeated export calls -> 429
+	got429 := false
+	for i := 0; i < 10; i++ {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/me/export", nil)
+		r.Header.Set("Authorization", "Bearer "+regA.AccessToken)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		if w.Code == http.StatusTooManyRequests {
+			got429 = true
+			break
+		}
+	}
+	assert.True(t, got429, "expected rate limiter to return HTTP 429 on rapid /me/export calls")
+}

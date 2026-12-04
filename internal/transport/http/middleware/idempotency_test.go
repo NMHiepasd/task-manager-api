@@ -64,6 +64,18 @@ func (m *mockIdempotencyQuerier) DeletePersonalTaskAttachmentsByUser(_ context.C
 }
 func (m *mockIdempotencyQuerier) DeleteUserTags(_ context.Context, _ uuid.UUID) error { return nil }
 
+func (m *mockIdempotencyQuerier) ExportUserProjects(_ context.Context, _ uuid.UUID) ([]repository.Project, error) {
+	return nil, nil
+}
+
+func (m *mockIdempotencyQuerier) ExportUserTasks(_ context.Context, _ uuid.UUID) ([]repository.Task, error) {
+	return nil, nil
+}
+
+func (m *mockIdempotencyQuerier) ExportUserComments(_ context.Context, _ uuid.UUID) ([]repository.TaskComment, error) {
+	return nil, nil
+}
+
 func (m *mockIdempotencyQuerier) CreateIdempotencyKey(_ context.Context, arg repository.CreateIdempotencyKeyParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

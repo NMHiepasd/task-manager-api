@@ -89,6 +89,18 @@ func (m *mockAdminQuerier) DeletePersonalTaskAttachmentsByUser(context.Context, 
 }
 func (m *mockAdminQuerier) DeleteUserTags(context.Context, uuid.UUID) error { return nil }
 
+func (m *mockAdminQuerier) ExportUserProjects(context.Context, uuid.UUID) ([]repository.Project, error) {
+	return nil, nil
+}
+
+func (m *mockAdminQuerier) ExportUserTasks(context.Context, uuid.UUID) ([]repository.Task, error) {
+	return nil, nil
+}
+
+func (m *mockAdminQuerier) ExportUserComments(context.Context, uuid.UUID) ([]repository.TaskComment, error) {
+	return nil, nil
+}
+
 type mockAdminStore struct {
 	*mockAdminQuerier
 }

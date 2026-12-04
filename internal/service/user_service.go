@@ -20,6 +20,52 @@ import (
 type UserService interface {
 	GetProfile(ctx context.Context, userID uuid.UUID) (*UserResponse, error)
 	DeleteAccount(ctx context.Context, userID uuid.UUID, password string) error
+	ExportData(ctx context.Context, userID uuid.UUID) (*ExportDataResponse, error)
+}
+
+// ExportProjectSummary is a sanitized project record included in personal data exports.
+type ExportProjectSummary struct {
+	ID          uuid.UUID `json:"id"`
+	OwnerID     uuid.UUID `json:"owner_id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Color       string    `json:"color"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// ExportTaskSummary is a sanitized task record included in personal data exports.
+type ExportTaskSummary struct {
+	ID          uuid.UUID  `json:"id"`
+	ProjectID   *uuid.UUID `json:"project_id,omitempty"`
+	CreatorID   uuid.UUID  `json:"creator_id"`
+	AssigneeID  *uuid.UUID `json:"assignee_id,omitempty"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	Priority    string     `json:"priority"`
+	DueDate     *time.Time `json:"due_date,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+// ExportCommentSummary is a sanitized comment record included in personal data exports.
+type ExportCommentSummary struct {
+	ID        uuid.UUID `json:"id"`
+	TaskID    uuid.UUID `json:"task_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Content   string    `json:"content"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ExportDataResponse represents the authenticated user's personal data export bundle.
+type ExportDataResponse struct {
+	ExportedAt time.Time              `json:"exported_at"`
+	User       UserResponse           `json:"user"`
+	Projects   []ExportProjectSummary `json:"projects"`
+	Tasks      []ExportTaskSummary    `json:"tasks"`
+	Comments   []ExportCommentSummary `json:"comments"`
 }
 
 // UserServiceOption configures optional dependencies on UserService.
@@ -162,4 +208,101 @@ func (s *userService) DeleteAccount(ctx context.Context, userID uuid.UUID, passw
 	}
 
 	return nil
+}
+
+// ExportData returns the authenticated user's profile, projects, tasks, and comments.
+func (s *userService) ExportData(ctx context.Context, userID uuid.UUID) (*ExportDataResponse, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrUserNotFound
+		}
+		return nil, fmt.Errorf("failed to retrieve user for export: %w", err)
+	}
+
+	projects, err := s.repo.ExportUserProjects(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to export user projects: %w", err)
+	}
+
+	tasks, err := s.repo.ExportUserTasks(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to export user tasks: %w", err)
+	}
+
+	comments, err := s.repo.ExportUserComments(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to export user comments: %w", err)
+	}
+
+	projectOut := make([]ExportProjectSummary, 0, len(projects))
+	for _, p := range projects {
+		projectOut = append(projectOut, ExportProjectSummary{
+			ID:          p.ID,
+			OwnerID:     p.OwnerID,
+			Name:        p.Name,
+			Description: p.Description,
+			Color:       p.Color,
+			CreatedAt:   p.CreatedAt.Time,
+			UpdatedAt:   p.UpdatedAt.Time,
+		})
+	}
+
+	taskOut := make([]ExportTaskSummary, 0, len(tasks))
+	for _, t := range tasks {
+		var projID *uuid.UUID
+		if t.ProjectID.Valid {
+			id := uuid.UUID(t.ProjectID.Bytes)
+			projID = &id
+		}
+		var assigneeID *uuid.UUID
+		if t.AssigneeID.Valid {
+			id := uuid.UUID(t.AssigneeID.Bytes)
+			assigneeID = &id
+		}
+		var dueDate *time.Time
+		if t.DueDate.Valid {
+			d := t.DueDate.Time
+			dueDate = &d
+		}
+		taskOut = append(taskOut, ExportTaskSummary{
+			ID:          t.ID,
+			ProjectID:   projID,
+			CreatorID:   t.CreatorID,
+			AssigneeID:  assigneeID,
+			Title:       t.Title,
+			Description: t.Description,
+			Status:      t.Status,
+			Priority:    t.Priority,
+			DueDate:     dueDate,
+			CreatedAt:   t.CreatedAt.Time,
+			UpdatedAt:   t.UpdatedAt.Time,
+		})
+	}
+
+	commentOut := make([]ExportCommentSummary, 0, len(comments))
+	for _, c := range comments {
+		commentOut = append(commentOut, ExportCommentSummary{
+			ID:        c.ID,
+			TaskID:    c.TaskID,
+			UserID:    c.UserID,
+			Content:   c.Content,
+			CreatedAt: c.CreatedAt.Time,
+			UpdatedAt: c.UpdatedAt.Time,
+		})
+	}
+
+	return &ExportDataResponse{
+		ExportedAt: time.Now().UTC(),
+		User: UserResponse{
+			ID:        user.ID,
+			Email:     user.Email,
+			FullName:  user.FullName,
+			Role:      user.Role,
+			CreatedAt: user.CreatedAt.Time,
+		},
+		Projects: projectOut,
+		Tasks:    taskOut,
+		Comments: commentOut,
+	}, nil
 }

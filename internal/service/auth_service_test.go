@@ -455,6 +455,18 @@ func (m *mockQuerier) DeletePersonalTaskAttachmentsByUser(context.Context, uuid.
 }
 func (m *mockQuerier) DeleteUserTags(context.Context, uuid.UUID) error { return nil }
 
+func (m *mockQuerier) ExportUserProjects(context.Context, uuid.UUID) ([]repository.Project, error) {
+	return nil, nil
+}
+
+func (m *mockQuerier) ExportUserTasks(context.Context, uuid.UUID) ([]repository.Task, error) {
+	return nil, nil
+}
+
+func (m *mockQuerier) ExportUserComments(context.Context, uuid.UUID) ([]repository.TaskComment, error) {
+	return nil, nil
+}
+
 var _ repository.Querier = (*mockQuerier)(nil)
 
 func setupTestAuthService(t *testing.T, mock *mockQuerier) AuthService {

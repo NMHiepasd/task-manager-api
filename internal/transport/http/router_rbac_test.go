@@ -69,6 +69,10 @@ func (s *stubUserService) DeleteAccount(context.Context, uuid.UUID, string) erro
 	return nil
 }
 
+func (s *stubUserService) ExportData(context.Context, uuid.UUID) (*service.ExportDataResponse, error) {
+	return &service.ExportDataResponse{}, nil
+}
+
 type stubWebhookService struct{ service.WebhookService }
 
 func (s *stubWebhookService) ListWebhooks(context.Context, uuid.UUID, *uuid.UUID) ([]service.WebhookResponse, error) {

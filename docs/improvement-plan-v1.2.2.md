@@ -271,8 +271,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `internal/service/`, handler, router, test.
 
-- [ ] `GET /api/v1/me/export` trả JSON gồm hồ sơ, project, task, comment của người dùng; không gồm dữ liệu của người khác
-- [ ] Giới hạn tần suất gọi; test quyền
+- [x] `GET /api/v1/me/export` trả JSON gồm hồ sơ, project, task, comment của người dùng; không gồm dữ liệu của người khác
+- [x] Giới hạn tần suất gọi; test quyền
 
 **Xong khi:** test xanh, swagger cập nhật.
 

@@ -51,6 +51,9 @@ type Querier interface {
 	DeleteTaskComment(ctx context.Context, arg DeleteTaskCommentParams) error
 	DeleteUserTags(ctx context.Context, userID uuid.UUID) error
 	DeleteWebhook(ctx context.Context, id uuid.UUID) error
+	ExportUserComments(ctx context.Context, userID uuid.UUID) ([]TaskComment, error)
+	ExportUserProjects(ctx context.Context, userID uuid.UUID) ([]Project, error)
+	ExportUserTasks(ctx context.Context, creatorID uuid.UUID) ([]Task, error)
 	FetchPendingOutboxEvents(ctx context.Context, arg FetchPendingOutboxEventsParams) ([]FetchPendingOutboxEventsRow, error)
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error)
 	GetOutboxEventByID(ctx context.Context, id uuid.UUID) (OutboxEvent, error)

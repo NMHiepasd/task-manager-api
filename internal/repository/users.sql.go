@@ -125,6 +125,121 @@ func (q *Queries) DeleteUserTags(ctx context.Context, userID uuid.UUID) error {
 	return err
 }
 
+const exportUserComments = `-- name: ExportUserComments :many
+SELECT id, task_id, user_id, content, created_at, updated_at
+FROM task_comments
+WHERE user_id = $1
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ExportUserComments(ctx context.Context, userID uuid.UUID) ([]TaskComment, error) {
+	rows, err := q.db.Query(ctx, exportUserComments, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskComment{}
+	for rows.Next() {
+		var i TaskComment
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.UserID,
+			&i.Content,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportUserProjects = `-- name: ExportUserProjects :many
+SELECT DISTINCT p.id, p.owner_id, p.name, p.description, p.color, p.version, p.created_at, p.updated_at, p.deleted_at
+FROM projects p
+LEFT JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = $1
+WHERE p.deleted_at IS NULL
+  AND (p.owner_id = $1 OR pm.user_id = $1)
+ORDER BY p.created_at DESC
+`
+
+func (q *Queries) ExportUserProjects(ctx context.Context, userID uuid.UUID) ([]Project, error) {
+	rows, err := q.db.Query(ctx, exportUserProjects, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Project{}
+	for rows.Next() {
+		var i Project
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.Description,
+			&i.Color,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportUserTasks = `-- name: ExportUserTasks :many
+SELECT id, project_id, creator_id, assignee_id, title, description, status, priority, due_date, version, created_at, updated_at, deleted_at
+FROM tasks
+WHERE deleted_at IS NULL
+  AND (creator_id = $1 OR assignee_id = $1)
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ExportUserTasks(ctx context.Context, creatorID uuid.UUID) ([]Task, error) {
+	rows, err := q.db.Query(ctx, exportUserTasks, creatorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Task{}
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.CreatorID,
+			&i.AssigneeID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.DueDate,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, email, password_hash, full_name, role, version, created_at, updated_at, deleted_at, failed_login_attempts, locked_until, last_failed_login_at FROM users
 WHERE lower(email) = lower($1) AND deleted_at IS NULL

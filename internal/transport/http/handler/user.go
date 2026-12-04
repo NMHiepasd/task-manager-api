@@ -83,3 +83,31 @@ func (h *UserHandler) DeleteMe(c *gin.Context) {
 
 	c.Status(http.StatusNoContent)
 }
+
+// ExportMe exports the authenticated user's personal data (profile, projects, tasks, comments).
+// @Summary      Export personal user data
+// @Description  Returns a JSON bundle of the authenticated user's profile, projects, tasks, and comments
+// @Tags         users
+// @Produce      json
+// @Produce      application/problem+json
+// @Security     BearerAuth
+// @Success      200 {object} service.ExportDataResponse
+// @Failure      401 {object} ProblemDetails
+// @Failure      404 {object} ProblemDetails
+// @Failure      429 {object} ProblemDetails
+// @Router       /api/v1/me/export [get]
+func (h *UserHandler) ExportMe(c *gin.Context) {
+	userID, err := middleware.GetAuthUserID(c)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	bundle, err := h.userService.ExportData(c.Request.Context(), userID)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	c.JSON(http.StatusOK, bundle)
+}
