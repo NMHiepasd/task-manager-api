@@ -12,6 +12,7 @@ const tasksCreated = new Counter('tasks_created_total');
 
 // Configuration options
 export const options = {
+  insecureSkipTLSVerify: true,
   stages: [
     { duration: '10s', target: 10 },  // Ramp-up to 10 VUs
     { duration: '20s', target: 25 },  // Sustained load at 25 VUs
@@ -55,12 +56,14 @@ export function setup() {
 
   http.post(`${BASE_URL}/api/v1/auth/register`, registerPayload, { headers });
 
+  const startLogin = Date.now();
   const loginRes = http.post(`${BASE_URL}/api/v1/auth/login`, JSON.stringify({
     email: userEmail,
     password: userPassword,
   }), { headers });
+  loginDuration.add(Date.now() - startLogin);
 
-  const token = loginRes.json('access_token');
+  const token = loginRes.json('access_token') || loginRes.json('data.access_token');
   if (!token) {
     console.error(`[k6 setup] Login failed! Status: ${loginRes.status}, Body: ${loginRes.body}`);
   }

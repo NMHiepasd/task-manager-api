@@ -266,3 +266,31 @@ Execution Time: 0.305 ms
 ```
 - **Direct Keyset Seek**: `idx_tasks_keyset` is now selected directly with `Index Cond: (ROW(created_at, id) < ...)`.
 - **Zero In-Memory Sort**: Completely eliminated the `Incremental Sort` stage from all keyset pagination queries.
+
+---
+
+## 9. v1.2.2 Candidate Load Test Comparison (Task K1)
+
+To benchmark the v1.2.2 release candidate (`scripts/k6/load-test.js`) with rate limits raised for load testing:
+
+```powershell
+# Run k6 against local stack (raise RATE_LIMIT_API_LIMIT=100000 for load benchmarking)
+docker run --rm -i --network host -e API_URL=https://localhost grafana/k6:latest run - < scripts/k6/load-test.js
+```
+
+### Comparison Table (`v1.1.x` Baseline vs `v1.2.2` Candidate)
+
+| Metric | v1.1.x Baseline | v1.2.2 Candidate (`pending`) | Notes |
+| :--- | :--- | :--- | :--- |
+| **Commit** | `v1.1.1` | *(pending)* | |
+| **Overall p95 (`http_req_duration`)** | < 200 ms threshold | *(pending)* | |
+| **Throughput (RPS / `http_reqs`)** | *(pending)* | *(pending)* | |
+| **Error Rate (`http_req_failed`)** | < 1% | *(pending)* | |
+| **`login_duration_ms` (p95)** | *(pending)* | *(pending)* | Impact of `RecordFailedLogin` / `ResetFailedLogin` lockout checks |
+| **`list_tasks_duration_ms` (p95)** | *(pending)* | *(pending)* | Impact of keyset pagination + RBAC |
+| **`create_task_duration_ms` (p95)** | *(pending)* | *(pending)* | Impact of transactional `outbox_events` insert + relay |
+
+### Architectural Impact Notes (v1.2.2)
+- **Outbox Relay & Transactional Insert:** `POST /api/v1/tasks` writes an `outbox_events` row inside the existing DB transaction (minimal overhead) and offloads Redis/HTTP delivery to the background relay.
+- **Account Lockout:** Login executes `ResetFailedLogin` / `RecordFailedLogin` inside PostgreSQL alongside bcrypt verification (~50–100ms cost dominated by bcrypt cost 12).
+- **DB-Backed Admin RBAC (`VerifyRoleFromDB`):** Only `/api/v1/admin/*` queries `users` per request; regular `/tasks`, `/projects`, `/tags` routes incur zero extra DB queries.
