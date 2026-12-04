@@ -79,7 +79,46 @@ bash scripts/smoke-prod.sh
 
 ## 4. Execution Evidence & Actual Output Log
 
-### 4.1 Run Record: v1.1.1 Release Candidate Smoke Test
+### 4.1 Run Record: v1.2.2 Release Candidate Smoke Test
+
+* **Date:** `2026-12-04 05:33:59Z`
+* **Git Commit:** `38e09e4` (Release Candidate)
+* **Environment:** `docker-compose.prod.yml` + `docker-compose.monitoring.yml` (`IMAGE_TAG=1.2.2-rc`)
+* **Operator:** Automated Smoke Test Suite (`scripts/smoke-prod.ps1`)
+
+```text
+========================================================================
+  TASK MANAGER API - PRODUCTION SMOKE TEST (POWERSHELL)
+  Date:       2026-12-04 05:33:59Z
+  Commit:     38e09e4
+  Target URL: https://localhost
+========================================================================
+
+[1/15] Checking service readiness (/readyz)... PASSED (HTTP 200, status: ready)
+[2/15] Verifying Caddy blocks public /metrics and /swagger... PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403, /grafana: 403)
+[3/15] Testing user registration and authentication... PASSED (Registered smoke_1796362439@example.com, JWT verified)
+[4/15] Creating task and uploading file attachment... PASSED (Task 01a23f8b-9337-7c4b-abbc-6302f9a416c5, Attachment 57a74801-b257-426f-9527-1d07df0fe5fe)
+[5/15] Generating presigned URL and verifying download... PASSED (Presigned download verified & PUT/DELETE rejected with 405/403)
+[6/15] Verifying Webhook Anti-SSRF protections... PASSED (127.0.0.1, 169.254.x, 10.x all rejected with HTTP 422/400)
+[7/15] Testing Webhook registration, V2 delivery & replay tolerance... PASSED (Webhook ID: e8d3cff2-7e02-45eb-b207-c2258d3ed31b, V2 delivery verified, replay attack rejected after tolerance)
+[8/15] Testing account lockout (uniform 401) & admin unlock... PASSED (lockout 401 + admin unlock + relogin 200 verified)
+[9/15] Verifying webhook secret in DB uses enc:v1: ciphertext... PASSED (DB secret prefixed with enc:v1:)
+[10/15] Verifying 2-replica API outbox deduplication (--scale api=2)... PASSED (2 API replicas running, 1 outbox event -> exactly 1 webhook delivery)
+[11/15] Testing rate limit isolation by Client IP & anti-spoofing... PASSED (Source A: 429, Spoof blocked: 429, Source B isolated: verified (Source B got HTTP 401))
+[12/15] Verifying redis-queue and redis-cache policies... PASSED (redis-queue: noeviction+AOF, redis-cache: allkeys-lru+no-AOF)
+[13/15] Verifying API container root filesystem is read-only... PASSED (write to /app rejected)
+[14/15] Running PostgreSQL backup restore drill... PASSED (task_manager_backup_20261204_034158Z.dump restored & verified)
+[15/15] Verifying Prometheus targets UP & APIDown alert pending on API stop... PASSED (target UP, APIDown=pending on stop, /readyz recovered)
+
+========================================================================
+  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [15/15 PASSED]
+  Date:    2026-12-04 05:33:59Z
+  Commit:  38e09e4
+  Result:  SUCCESS - STACK FULLY FUNCTIONAL AND SECURED
+========================================================================
+```
+
+### 4.2 Historical Run Record: v1.1.1 Release Candidate Smoke Test
 
 * **Date:** `2026-11-22 12:50:04Z`
 * **Git Commit:** `6da67f3` (Release Candidate)
