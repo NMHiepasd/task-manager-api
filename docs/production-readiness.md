@@ -42,8 +42,8 @@ This checklist tracks single-node production readiness for **Task Manager API `v
 
 ## 7. Release & Registry Gates (Operator Actions)
 
-- [ ] **Deprecate GitHub Release `v1.2.0` (Z1)**: Mark GitHub Release `v1.2.0` as deprecated/pre-release (matching [`docs/RELEASE_NOTES_v1.2.0.md`](RELEASE_NOTES_v1.2.0.md) and [`CHANGELOG.md`](../CHANGELOG.md)) without moving or deleting git tags.
-- [ ] **Tag `v1.2.2`, Verify GHCR Image & Publish Release (K4)**: After CI is green on `main`, push tag `v1.2.2`, verify `docker pull ghcr.io/nmhiepasd/task-manager-api:1.2.2`, and publish the GitHub Release from [`docs/RELEASE_NOTES_v1.2.2.md`](RELEASE_NOTES_v1.2.2.md).
+- [x] **Deprecate GitHub Release `v1.2.0` (Z1)**: Marked GitHub Release `v1.2.0` as pre-release/deprecated (`https://github.com/NMHiepasd/task-manager-api/releases/tag/v1.2.0`) without moving or deleting git tags.
+- [x] **Tag `v1.2.2`, Verify GHCR Image & Publish Release (K4)**: CI green on tag `v1.2.2` (run `47296065879`), `ghcr.io/nmhiepasd/task-manager-api:1.2.2` pulled & running `healthy`, and GitHub Release published (`https://github.com/NMHiepasd/task-manager-api/releases/tag/v1.2.2`).
 
 ---
 

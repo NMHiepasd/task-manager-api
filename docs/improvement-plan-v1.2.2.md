@@ -224,7 +224,7 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 **File:** `CHANGELOG.md`, `README.md`, `docs/RELEASE_NOTES_v1.2.1.md`.
 
 - [x] Sửa ghi chú trong CHANGELOG: tag `v1.2.0` tồn tại nhưng đã bị thay thế bởi `v1.2.1` do lỗi đã biết, nêu rõ các lỗi
-- [ ] Người dùng kiểm tra GHCR: đánh dấu GitHub Release `v1.2.0` là deprecated hoặc pre-release, và xóa image `1.2.0` nếu chắc chắn chưa ai dùng
+- [x] Người dùng kiểm tra GHCR: đánh dấu GitHub Release `v1.2.0` là deprecated hoặc pre-release, và xóa image `1.2.0` nếu chắc chắn chưa ai dùng
 - [x] Không xóa hay dời tag `v1.2.0`
 
 **Xong khi:** tài liệu không còn mâu thuẫn với trạng thái tag.
@@ -312,7 +312,7 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 - [x] Tạo checklist sẵn sàng production, mỗi mục có link bằng chứng (smoke, restore drill, scan, alert thử)
 - [x] CHANGELOG và release notes v1.2.2
 - [x] README: chỉ ghi mô tả production-ready cho triển khai một node khi checklist đã tick đủ, kèm giới hạn đã biết (không HA)
-- [ ] Agent chỉ chuẩn bị; người dùng tự tag `v1.2.2` sau khi CI xanh và smoke đạt, kiểm tra image `1.2.2` kéo về được, rồi tạo GitHub Release
+- [x] Agent chỉ chuẩn bị; người dùng tự tag `v1.2.2` sau khi CI xanh và smoke đạt, kiểm tra image `1.2.2` kéo về được, rồi tạo GitHub Release
 
 **Xong khi:** README khớp với checklist, không dời tag cũ.
 
