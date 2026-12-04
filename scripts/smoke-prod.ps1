@@ -736,8 +736,9 @@ try {
             }
 
             $apiRecovered = $false
+            $nullOut = Join-Path $TempDir "out_null.tmp"
             for ($i = 1; $i -le 20; $i++) {
-                $code = Invoke-CurlGetCode -Url "$BaseUrl/readyz"
+                $code = & curl.exe -skL -o $nullOut -w "%{http_code}" "$BaseUrl/readyz"
                 if ($code -eq "200") {
                     $apiRecovered = $true
                     break
