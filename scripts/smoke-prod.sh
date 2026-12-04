@@ -583,8 +583,8 @@ fi
 echo -n "[15/15] Verifying Prometheus targets UP & APIDown alert pending on API stop... "
 if [ "${SMOKE_SKIP_PROMETHEUS_ALERT:-false}" = "true" ]; then
     echo "PASSED (skipped via SMOKE_SKIP_PROMETHEUS_ALERT=true)"
-elif command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running prometheus -q 2>/dev/null)" ]; then
-    TARGETS_JSON=$(docker compose -f docker-compose.prod.yml exec -T prometheus wget -qO- "http://localhost:9090/api/v1/targets" 2>/dev/null || true)
+elif command -v docker >/dev/null 2>&1 && [ -n "$(docker ps --filter 'name=^task_manager_prometheus_prod$' --filter 'status=running' -q 2>/dev/null)" ]; then
+    TARGETS_JSON=$(docker exec task_manager_prometheus_prod wget -qO- "http://localhost:9090/api/v1/targets" 2>/dev/null || true)
     if ! printf '%s' "${TARGETS_JSON}" | grep -q '"job":"task-manager-api"' || ! printf '%s' "${TARGETS_JSON}" | grep -q '"health":"up"'; then
         echo "FAILED: Prometheus target task-manager-api is not UP"
         exit 1
@@ -599,7 +599,7 @@ elif command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compo
     docker compose -f docker-compose.prod.yml stop api >/dev/null 2>&1
     ALERT_STATE=""
     for _ in $(seq 1 20); do
-        RULES_JSON=$(docker compose -f docker-compose.prod.yml exec -T prometheus wget -qO- "http://localhost:9090/api/v1/rules?type=alert" 2>/dev/null || true)
+        RULES_JSON=$(docker exec task_manager_prometheus_prod wget -qO- "http://localhost:9090/api/v1/rules?type=alert" 2>/dev/null || true)
         if printf '%s' "${RULES_JSON}" | grep -q '"name":"APIDown".*"state":"pending"'; then
             ALERT_STATE="pending"
             break

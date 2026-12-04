@@ -683,7 +683,7 @@ try {
             $prevEAP = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
-                $runningProm = docker compose -f docker-compose.prod.yml ps --status running prometheus -q 2>$null
+                $runningProm = docker ps --filter "name=^task_manager_prometheus_prod$" --filter "status=running" -q 2>$null
                 if ($runningProm) { $hasComposeProm = $true }
             } finally {
                 $ErrorActionPreference = $prevEAP
@@ -693,7 +693,7 @@ try {
             $prevEAP = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
-                $targetsRaw = docker compose -f docker-compose.prod.yml exec -T prometheus wget -qO- "http://localhost:9090/api/v1/targets" 2>$null | Out-String
+                $targetsRaw = docker exec task_manager_prometheus_prod wget -qO- "http://localhost:9090/api/v1/targets" 2>$null | Out-String
             } finally {
                 $ErrorActionPreference = $prevEAP
             }
@@ -710,7 +710,7 @@ try {
                 try {
                     docker compose -f docker-compose.prod.yml stop api 2>$null | Out-Null
                     for ($i = 1; $i -le 20; $i++) {
-                        $rulesRaw = docker compose -f docker-compose.prod.yml exec -T prometheus wget -qO- "http://localhost:9090/api/v1/rules?type=alert" 2>$null | Out-String
+                        $rulesRaw = docker exec task_manager_prometheus_prod wget -qO- "http://localhost:9090/api/v1/rules?type=alert" 2>$null | Out-String
                         if ($rulesRaw) {
                             $rulesJson = $rulesRaw | ConvertFrom-Json
                             foreach ($grp in $rulesJson.data.groups) {
