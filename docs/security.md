@@ -93,7 +93,18 @@ The API implements mutation idempotency via the `Idempotency-Key` header:
 
 The codebase is continuously verified using a defense-in-depth suite of automated security scanners in the CI pipeline and pre-release audits.
 
-### 4.1 Security Scan Results Matrix (Audited: 2026-11-22, Commit: 6da67f3)
+### 4.1 Security Scan Results Matrix (v1.2.2 Candidate — Audited: 2026-12-04, Commit: `8642e7d`)
+
+| Security Tool | Version | Scan Date | Commit / Target | Findings Count | Severity Breakdown | Status / Resolution |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **govulncheck** | `v1.9.0` | 2026-12-04 | `8642e7d` (`./...`, `go1.27.4`) | **0 vulnerabilities** | 0 Critical, 0 High | 0 vulnerabilities in application code and imported packages (2 uncalled module advisories). |
+| **gosec** | `dev` (CI `v2.30.0`) | 2026-12-04 | `8642e7d` (`./...`) | **0 real vulnerabilities** (8 triaged false positives) | 0 Critical, 0 High exploitable | 8 annotated `//nolint:gosec` false positives (`G101` constants in `refresh_tokens.sql.go` and `task.go`; bounded `G115` casts in `processor.go`). |
+| **Trivy** | `v0.76.2` | 2026-12-04 | `8642e7d` (`local-image:1.2.2-rc` / `alpine:3.21.10`) | **0 container vulnerabilities** | 0 Critical, 0 High (unfixed) | 0 OS vulnerabilities (`alpine 3.21.10`) and 0 Go binary vulnerabilities (`app/server`, `app/create-admin`). |
+| **Gitleaks** | `v8.30.1` | 2026-12-04 | `8642e7d` (208 commits scanned) | **0 secret leaks** | 0 Leaks | Full git history (`2.89 MB`, 208 commits) scanned cleanly with `no leaks found`. |
+
+#### Historical Security Scan Matrices
+
+##### v1.1.1 / Pre-v1.2.0 Audit (2026-11-22, Commit: `6da67f3`)
 
 | Security Tool | Version | Scan Date | Scope | Findings Count | Severity Breakdown | Status / Resolution |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -102,7 +113,7 @@ The codebase is continuously verified using a defense-in-depth suite of automate
 | **Trivy** | `v0.76.2` (Action `v0.36.0`) | 2026-11-22 | Production Container Image (`ghcr.io/nmhiepasd/task-manager-api:1.0.0`) | **0 container vulnerabilities** | 0 Critical, 0 High (unfixed) | Multi-stage distroless/alpine build produces a minimal attack surface. Zero unfixed OS or library vulnerabilities detected. Output uploaded as CI artifact `trivy-report`. |
 | **Gitleaks** | `v8.24.0` (Action `v2.3.9`) | 2026-11-22 | Full Git repository history (114 commits) | **0 secret leaks** | 0 Leaks | Scanned complete repository commit history (`fetch-depth: 0`). Zero API keys, passwords, private keys, or webhook secrets leaked. |
 
-#### Historical Security Scan Matrix (v1.1.0 Release - 2026-11-18, Commit: 4de7e5d)
+##### v1.1.0 Release (2026-11-18, Commit: `4de7e5d`)
 
 | Security Tool | Version | Scan Date | Scope | Findings Count | Severity Breakdown | Status / Resolution |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |

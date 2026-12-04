@@ -291,8 +291,8 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docs/security.md`.
 
-- [ ] Người dùng chạy govulncheck, gosec, trivy (trên image candidate), gitleaks; cập nhật bảng (công cụ, phiên bản, ngày, commit, số cảnh báo)
-- [ ] Giữ bản ghi cũ dưới mục Lịch sử
+- [x] Người dùng chạy govulncheck, gosec, trivy (trên image candidate), gitleaks; cập nhật bảng (công cụ, phiên bản, ngày, commit, số cảnh báo)
+- [x] Giữ bản ghi cũ dưới mục Lịch sử
 
 **Xong khi:** bảng ghi đúng commit và image của bản phát hành.
 
