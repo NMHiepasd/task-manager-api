@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![OpenAPI Spec](https://img.shields.io/badge/OpenAPI-3.0%20%2F%20Swagger-green.svg)](docs/swagger/swagger.json)
 
-Production-ready, highly secure Task Manager REST API built in Go adhering to **Clean Architecture** principles, strict **RFC 9457 Problem Details for HTTP APIs**, **OWASP Security Hardening**, **Keyset Cursor-based Pagination**, **Full-Text Search (GIN)**, and comprehensive multi-tier testing (**Testcontainers**, **Fuzzing**, **Race detection**).
+Hardened **single-node** Task Manager REST API built in Go adhering to **Clean Architecture** principles, strict **RFC 9457 Problem Details for HTTP APIs**, **OWASP Security Hardening**, **Keyset Cursor-based Pagination**, **Full-Text Search (GIN)**, and comprehensive multi-tier testing (**Testcontainers**, **Fuzzing**, **Race detection**). See **[`docs/production-readiness.md`](docs/production-readiness.md)** for the single-node production checklist and known non-HA limitations.
 
 ---
 
@@ -296,7 +296,7 @@ cp .env.example .env
 
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
-| `IMAGE_TAG` | *(required in prod)* | Application container version tag (e.g. `1.2.1`). Enforced with `${IMAGE_TAG:?}` in `docker-compose.prod.yml` |
+| `IMAGE_TAG` | *(required in prod)* | Application container version tag (e.g. `1.2.2`). Enforced with `${IMAGE_TAG:?}` in `docker-compose.prod.yml` |
 | `IMAGE_NAME` | `ghcr.io/nmhiepasd/task-manager-api` | Container registry image repository name |
 | `APP_PORT` | `8080` | Server listening port |
 | `APP_ENV` | `development` | Environment (`development`, `staging`, `production`) |
@@ -633,6 +633,8 @@ Detailed engineering decision rationale is cataloged in [`docs/adr/`](docs/adr/)
 - **[ADR-022: Login Response Uniformity and Account Lockout Abuse Mitigation](docs/adr/0022-login-response-and-lockout-abuse.md)**
 - **[ADR-023: Admin Auditor Scope](docs/adr/0023-admin-auditor-scope.md)**
 - **[ADR-024: Backup and Disaster Recovery Policy](docs/adr/0024-backup-and-recovery-policy.md)** (Runbook: [`docs/runbooks/backup-restore.md`](docs/runbooks/backup-restore.md))
+- **[ADR-025: Data Retention and Account Deletion](docs/adr/0025-data-retention-and-account-deletion.md)**
+- **Single-Node Production Readiness & Known Limitations**: [`docs/production-readiness.md`](docs/production-readiness.md) *(single-node Compose deployment; no PostgreSQL/Redis/MinIO HA clustering, Kubernetes autoscaling, centralized Loki/ELK, KMS, MFA, or CAPTCHA)*.
 - Detailed webhook signature verification instructions and language examples are cataloged in **[`docs/webhooks.md`](docs/webhooks.md)**.
 - Detailed performance analysis and benchmark reports are documented in **[`docs/performance.md`](docs/performance.md)**.
 

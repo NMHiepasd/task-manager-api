@@ -309,9 +309,9 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `docs/production-readiness.md`, `CHANGELOG.md`, `docs/RELEASE_NOTES_v1.2.2.md`, `README.md`.
 
-- [ ] Tạo checklist sẵn sàng production, mỗi mục có link bằng chứng (smoke, restore drill, scan, alert thử)
-- [ ] CHANGELOG và release notes v1.2.2
-- [ ] README: chỉ ghi mô tả production-ready cho triển khai một node khi checklist đã tick đủ, kèm giới hạn đã biết (không HA)
+- [x] Tạo checklist sẵn sàng production, mỗi mục có link bằng chứng (smoke, restore drill, scan, alert thử)
+- [x] CHANGELOG và release notes v1.2.2
+- [x] README: chỉ ghi mô tả production-ready cho triển khai một node khi checklist đã tick đủ, kèm giới hạn đã biết (không HA)
 - [ ] Agent chỉ chuẩn bị; người dùng tự tag `v1.2.2` sau khi CI xanh và smoke đạt, kiểm tra image `1.2.2` kéo về được, rồi tạo GitHub Release
 
 **Xong khi:** README khớp với checklist, không dời tag cũ.

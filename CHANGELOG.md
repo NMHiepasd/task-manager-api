@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.2] - 2026-12-04
+
+> **Release Note:** Hardens **single-node** production deployments (`docker-compose.prod.yml` + `docker-compose.monitoring.yml`). See [`docs/production-readiness.md`](docs/production-readiness.md) for verification evidence and known non-HA limitations.
+
+### Added
+- **Redis Queue Durability & Cache Separation**: Dedicated `redis-queue` (`noeviction` + AOF) and `redis-cache` (`allkeys-lru`, AOF disabled) with `Config.Validate` preventing shared Redis in production unless `ALLOW_SHARED_REDIS=true`.
+- **Automated Off-Socket Backups & Restore Drills ([ADR-0024](docs/adr/0024-backup-and-recovery-policy.md))**: Added `deploy/backup/` container (PostgreSQL `pg_dump` + `.sha256` + MinIO snapshots, no Docker socket), `scripts/restore-drill.sh`, [`docs/runbooks/backup-restore.md`](docs/runbooks/backup-restore.md), and [`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md).
+- **Production Monitoring & Alerting**: Added `docker-compose.monitoring.yml` (Prometheus, Alertmanager, Grafana, Postgres/Redis exporters), 11 alert rules (`deploy/prometheus/alerts.yml`), and [`docs/runbooks/alerts.md`](docs/runbooks/alerts.md).
+- **Account Self-Service & Data Retention ([ADR-0025](docs/adr/0025-data-retention-and-account-deletion.md))**: Added `DELETE /api/v1/me` (password confirmation + token/cache revocation) and rate-limited `GET /api/v1/me/export` with Swagger docs and `TestAccountDeletion_And_Export` integration tests.
+- **15-Step Extended Smoke Suite**: Added Redis policy/AOF (`[12/15]`), read-only API rootfs (`[13/15]`), PostgreSQL restore drill (`[14/15]`), and Prometheus target UP + `APIDown` alert pending (`[15/15]`) checks to `scripts/smoke-prod.sh` and `scripts/smoke-prod.ps1`, plus automated `/app/create-admin` bootstrap in `[8/15]`.
+- **Production Readiness Checklist**: Added [`docs/production-readiness.md`](docs/production-readiness.md) and [`docs/RELEASE_NOTES_v1.2.2.md`](docs/RELEASE_NOTES_v1.2.2.md).
+
+### Changed
+- **Container & Network Hardening (`docker-compose.prod.yml`)**: Added `mem_limit`/`cpus`, `x-logging` rotation, `cap_drop: [ALL]`, `no-new-privileges:true`, `read_only: true` on `api`, `frontend`/`backend` (`internal: true`) network segmentation, and required `${IMAGE_TAG:?}` (removing `1.0.0` fallback).
+- **Outbox Retention**: Reduced `outbox_events` retention cleanup window from 7 days to `6h` and documented `at-least-once` delivery + `X-Webhook-Id` idempotency in [`docs/webhooks.md`](docs/webhooks.md).
+- **Immediate Admin Demotion**: Role updates revoke refresh tokens and invalidate auth/user caches immediately.
+
+---
+
 ## [1.2.1] - 2026-11-29
 
 > **Release Note:** Git tag `v1.2.0` exists as a historical pre-release/deprecated tag and is **superseded by `v1.2.1`** due to known defects uncovered during hardening: (1) outbox duplicate deliveries across concurrent API replicas, (2) account lockout counter reset/window bug and `423 Locked` user enumeration, (3) webhook secret decryption fallback signing with raw `enc:v1:` ciphertext, and (4) non-transactional outbox fallback branches in domain services. Do not deploy `v1.2.0`; use `v1.2.1` or later.
