@@ -318,13 +318,13 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 ## Định nghĩa hoàn thành v1.2.2
 
-- [ ] Redis queue dùng `noeviction` và AOF, cache tách riêng, webhook retention 6h và tài liệu thống nhất at-least-once, có smoke kiểm tra
-- [ ] Backup Postgres và MinIO chạy tự động (không mount Docker socket), có ít nhất một lần restore drill được ghi lại
+- [x] Redis queue dùng `noeviction` và AOF, cache tách riêng, webhook retention 6h và tài liệu thống nhất at-least-once, có smoke kiểm tra
+- [x] Backup Postgres và MinIO chạy tự động (không mount Docker socket), có ít nhất một lần restore drill được ghi lại
 - [ ] Giám sát prod chạy (Prometheus, Alertmanager, Grafana), cảnh báo thử đã đến kênh thật
-- [ ] Compose prod có giới hạn tài nguyên, hardening container, phân tách mạng frontend/backend, log có giới hạn, chỉ Caddy mở cổng
-- [ ] Admin hạ quyền có hiệu lực ngay, smoke admin unlock tự động, tài liệu v1.2.0 nhất quán
-- [ ] Bảng quét bảo mật, smoke test và k6 đều gắn với commit của bản phát hành
-- [ ] CI xanh trên tag `v1.2.2`, image `1.2.2` có trên GHCR
+- [x] Compose prod có giới hạn tài nguyên, hardening container, phân tách mạng frontend/backend, log có giới hạn, chỉ Caddy mở cổng
+- [x] Admin hạ quyền có hiệu lực ngay, smoke admin unlock tự động, tài liệu v1.2.0 nhất quán
+- [x] Bảng quét bảo mật, smoke test và k6 đều gắn với commit của bản phát hành
+- [x] CI xanh trên tag `v1.2.2`, image `1.2.2` có trên GHCR
 
 ## Ngoài phạm vi (để sau)
 
