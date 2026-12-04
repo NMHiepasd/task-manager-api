@@ -300,7 +300,7 @@ Chạy lệnh kiểm tra, tick checklist, commit rồi báo cáo: file đã đ�
 
 **File:** `scripts/smoke-prod.sh`, `scripts/smoke-prod.ps1`, `docs/smoke-test.md`.
 
-- [ ] Thêm bước: chính sách Redis và AOF, restore drill, Prometheus có target UP và một alert chuyển pending khi dừng API, kiểm tra container read-only
+- [x] Thêm bước: chính sách Redis và AOF, restore drill, Prometheus có target UP và một alert chuyển pending khi dừng API, kiểm tra container read-only
 - [ ] Người dùng chạy trên commit candidate, dán kết quả; giữ lịch sử
 
 **Xong khi:** tất cả bước PASS theo commit thật.

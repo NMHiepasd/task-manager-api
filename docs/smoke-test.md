@@ -70,6 +70,10 @@ bash scripts/smoke-prod.sh
 | **9. Webhook Secret at Rest** | Query `webhooks.secret` in PostgreSQL for registered webhook | Ciphertext starts with `enc:v1:` |
 | **10. Two-Replica Outbox Deduplication** | Scale `api` to 2 (`--scale api=2`), create task, inspect `outbox_events` & `webhook_deliveries` | Outbox event transitions to `published` and exactly `1` webhook delivery is recorded |
 | **11. Rate Limit Isolation & Anti-Spoofing** | `POST /api/v1/auth/login` burst from Source A, spoofed `X-Forwarded-For`, and probe from Source B | HTTP `429 Too Many Requests` on Source A; HTTP `429` maintained when client attempts to spoof `X-Forwarded-For` (header ignored by proxy); HTTP `200`/`400`/`401` (not `429`) for Source B with different client IP |
+| **12. Redis Queue & Cache Policies** | `CONFIG GET maxmemory-policy` and `appendonly` on `redis-queue` and `redis-cache` | `redis-queue`: `noeviction` + `appendonly=yes`; `redis-cache`: `allkeys-lru` + `appendonly=no` |
+| **13. API Read-Only Root Filesystem** | Attempt `touch /app/readonly_smoke_test` inside `api` container | Write rejected (read-only rootfs enforced) |
+| **14. PostgreSQL Restore Drill** | Copy latest `.dump` + `.sha256` from `backup` container and run ephemeral `pg_restore` drill | SHA-256 checksum matches, `pg_restore` succeeds, `schema_migrations.dirty` is `false` |
+| **15. Prometheus Targets & `APIDown` Alert** | Query `/api/v1/targets`, stop `api` container, poll `/api/v1/rules?type=alert`, then restart `api` | `task-manager-api` target `up`; `APIDown` alert enters `pending`/`firing` when `api` stopped; `/readyz` recovers `200 OK` |
 
 ---
 

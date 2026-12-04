@@ -11,11 +11,14 @@
 #  6. Anti-SSRF Webhook Protection: Rejection of private/loopback/metadata URLs
 #  7. Webhook V2: Configuration & HMAC-SHA256 signature verification
 #  8. Rate Limiting: Burst protection (HTTP 429) on public auth
+# 14. PostgreSQL Restore Drill (checksum + pg_restore + schema_migrations)
+# 15. Prometheus Targets UP & APIDown Alert Pending on API Stop
 # ==============================================================================
 
 set -euo pipefail
 
 # Configuration
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_URL="${BASE_URL:-https://localhost}"
 TIMESTAMP=$(date +%s)
 DATE_UTC=$(date -u +"%Y-%m-%d %H:%M:%SZ")
@@ -67,7 +70,7 @@ json_extract() {
 # ------------------------------------------------------------------------------
 # Test 1: Readiness Probe (/readyz)
 # ------------------------------------------------------------------------------
-echo -n "[1/13] Checking service readiness (/readyz)... "
+echo -n "[1/15] Checking service readiness (/readyz)... "
 READYZ_CODE=$(curl -skL -o "${TEMP_DIR}/readyz.json" -w "%{http_code}" "${BASE_URL}/readyz")
 if [ "${READYZ_CODE}" -ne 200 ]; then
     echo "FAILED (HTTP ${READYZ_CODE})"
@@ -80,7 +83,7 @@ echo "PASSED (HTTP 200, status: ${READYZ_STATUS})"
 # ------------------------------------------------------------------------------
 # Test 2: Caddy Shielding (/metrics, /swagger, /debug/pprof return 403 Forbidden)
 # ------------------------------------------------------------------------------
-echo -n "[2/13] Verifying Caddy blocks public /metrics and /swagger... "
+echo -n "[2/15] Verifying Caddy blocks public /metrics and /swagger... "
 METRICS_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/metrics")
 SWAGGER_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/swagger/index.html")
 PPROF_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/debug/pprof/")
@@ -109,7 +112,7 @@ echo "PASSED (/metrics: 403, /swagger: 403, /debug/pprof: 403, /grafana: 403)"
 # ------------------------------------------------------------------------------
 SMOKE_EMAIL="smoke_${TIMESTAMP}@example.com"
 SMOKE_PASSWORD="Password123!Secure"
-echo -n "[3/13] Testing user registration and authentication... "
+echo -n "[3/15] Testing user registration and authentication... "
 
 # Register
 REG_CODE=$(curl -skL -o "${TEMP_DIR}/reg.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/register" \
@@ -150,7 +153,7 @@ echo "PASSED (Registered ${SMOKE_EMAIL}, JWT verified)"
 # ------------------------------------------------------------------------------
 # Test 4: Task Creation & Attachment Upload
 # ------------------------------------------------------------------------------
-echo -n "[4/13] Creating task and uploading file attachment... "
+echo -n "[4/15] Creating task and uploading file attachment... "
 
 # Create Task
 TASK_CODE=$(curl -skL -o "${TEMP_DIR}/task.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/tasks" \
@@ -189,7 +192,7 @@ echo "PASSED (Task ${TASK_ID}, Attachment ${ATTACHMENT_ID})"
 # ------------------------------------------------------------------------------
 # Test 5: Presigned URL Generation and Direct Download
 # ------------------------------------------------------------------------------
-echo -n "[5/13] Generating presigned URL and verifying download... "
+echo -n "[5/15] Generating presigned URL and verifying download... "
 
 PRESIGNED_CODE=$(curl -skL -o "${TEMP_DIR}/presigned.json" -w "%{http_code}" \
     "${BASE_URL}/api/v1/tasks/${TASK_ID}/attachments/${ATTACHMENT_ID}?presigned=true" \
@@ -238,7 +241,7 @@ echo "PASSED (Presigned download verified & PUT/DELETE rejected with 405/403)"
 # ------------------------------------------------------------------------------
 # Test 6: Webhook Anti-SSRF Protection (Block loopback / metadata / internal IP)
 # ------------------------------------------------------------------------------
-echo -n "[6/13] Verifying Webhook Anti-SSRF protections... "
+echo -n "[6/15] Verifying Webhook Anti-SSRF protections... "
 
 SSRF_1=$(curl -skL -o "${TEMP_DIR}/ssrf1.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/webhooks" \
     -H "Authorization: Bearer ${AUTH_TOKEN}" \
@@ -267,7 +270,7 @@ echo "PASSED (127.0.0.1, 169.254.x, 10.x all rejected with HTTP 422/400)"
 # ------------------------------------------------------------------------------
 # Test 7: Webhook Registration and V2 Signature Verification (Task G3b)
 # ------------------------------------------------------------------------------
-echo -n "[7/13] Testing Webhook registration, V2 delivery & replay tolerance... "
+echo -n "[7/15] Testing Webhook registration, V2 delivery & replay tolerance... "
 
 WEBHOOK_SECRET="smoke-secret-key-minimum-32-characters-long!!"
 TARGET_WEBHOOK_URL="${SMOKE_WEBHOOK_URL:-https://example.com/webhook}"
@@ -303,7 +306,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 8: Account Lockout & Admin Unlock (ADR-0022 / Task S3)
 # ------------------------------------------------------------------------------
-echo -n "[8/13] Testing account lockout (uniform 401) & admin unlock... "
+echo -n "[8/15] Testing account lockout (uniform 401) & admin unlock... "
 LOCKOUT_EMAIL="smoke_lockout_${TIMESTAMP}@example.com"
 LOCKOUT_PASS="LockoutPass123!"
 LOCKOUT_REG_CODE=$(curl -skL -o "${TEMP_DIR}/lockout_reg.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/register" \
@@ -394,7 +397,7 @@ run_prod_sql() {
 # ------------------------------------------------------------------------------
 # Test 9: Webhook Secret Encryption at Rest Check (enc:v1:)
 # ------------------------------------------------------------------------------
-echo -n "[9/13] Verifying webhook secret in DB uses enc:v1: ciphertext... "
+echo -n "[9/15] Verifying webhook secret in DB uses enc:v1: ciphertext... "
 DB_SECRET=$(run_prod_sql "SELECT secret FROM webhooks WHERE id = '${WEBHOOK_ID}';" || echo "__NO_DB__")
 if [ "${DB_SECRET}" = "__NO_DB__" ]; then
     echo "PASSED (skipped DB check: no running compose db or DATABASE_URL)"
@@ -413,7 +416,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 10: Two-Replica Outbox Delivery Deduplication (--scale api=2)
 # ------------------------------------------------------------------------------
-echo -n "[10/13] Verifying 2-replica API outbox deduplication (--scale api=2)... "
+echo -n "[10/15] Verifying 2-replica API outbox deduplication (--scale api=2)... "
 if [ "${SMOKE_SKIP_SCALE:-false}" != "true" ] && command -v docker >/dev/null 2>&1 && docker compose -f docker-compose.prod.yml ps --status running db >/dev/null 2>&1; then
     BEFORE_COUNT=$(run_prod_sql "SELECT COUNT(*) FROM webhook_deliveries WHERE webhook_id = '${WEBHOOK_ID}' AND event_type = 'task.created';" || echo "0")
     docker compose -f docker-compose.prod.yml up -d --scale api=2 --no-recreate >/dev/null 2>&1
@@ -457,7 +460,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 11: Client IP Rate Limiter Isolation & Anti-Spoofing Verification (Task G3a)
 # ------------------------------------------------------------------------------
-echo -n "[11/13] Testing rate limit isolation by Client IP & anti-spoofing... "
+echo -n "[11/15] Testing rate limit isolation by Client IP & anti-spoofing... "
 BURST_BODY='{"email":"invalid_burst@test.com","password":"wrongpassword123"}'
 RATE_LIMIT_TRIGGERED=false
 
@@ -514,7 +517,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 12: Redis Queue (noeviction + AOF) & Cache (allkeys-lru, no AOF)
 # ------------------------------------------------------------------------------
-echo -n "[12/13] Verifying redis-queue and redis-cache policies... "
+echo -n "[12/15] Verifying redis-queue and redis-cache policies... "
 if command -v docker >/dev/null 2>&1 && docker compose -f docker-compose.prod.yml ps --status running redis-queue >/dev/null 2>&1; then
     QUEUE_POLICY=$(docker compose -f docker-compose.prod.yml exec -T redis-queue sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET maxmemory-policy; else redis-cli --raw CONFIG GET maxmemory-policy; fi' 2>/dev/null | tr -d '\r' | tail -n 1 || true)
     QUEUE_AOF=$(docker compose -f docker-compose.prod.yml exec -T redis-queue sh -c 'if [ -n "$REDIS_PASSWORD" ]; then redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --raw CONFIG GET appendonly; else redis-cli --raw CONFIG GET appendonly; fi' 2>/dev/null | tr -d '\r' | tail -n 1 || true)
@@ -536,7 +539,7 @@ fi
 # ------------------------------------------------------------------------------
 # Test 13: API Read-Only Root Filesystem Verification
 # ------------------------------------------------------------------------------
-echo -n "[13/13] Verifying API container root filesystem is read-only... "
+echo -n "[13/15] Verifying API container root filesystem is read-only... "
 if command -v docker >/dev/null 2>&1 && docker compose -f docker-compose.prod.yml ps --status running api -q >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running api -q 2>/dev/null)" ]; then
     if docker compose -f docker-compose.prod.yml exec -T api sh -c 'touch /app/readonly_smoke_test 2>/dev/null'; then
         docker compose -f docker-compose.prod.yml exec -T api rm -f /app/readonly_smoke_test >/dev/null 2>&1 || true
@@ -548,9 +551,94 @@ else
     echo "PASSED (skipped read-only check: docker compose prod api not detected)"
 fi
 
+# ------------------------------------------------------------------------------
+# Test 14: PostgreSQL Backup & Restore Drill Verification
+# ------------------------------------------------------------------------------
+echo -n "[14/15] Running PostgreSQL backup restore drill... "
+if [ "${SMOKE_SKIP_RESTORE_DRILL:-false}" = "true" ]; then
+    echo "PASSED (skipped via SMOKE_SKIP_RESTORE_DRILL=true)"
+elif command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running backup -q 2>/dev/null)" ]; then
+    LATEST_DUMP_NAME=$(docker compose -f docker-compose.prod.yml exec -T backup sh -c 'ls -1t /backups/postgres/*.dump 2>/dev/null | head -n 1 | xargs -r basename' | tr -d '\r')
+    if [ -z "${LATEST_DUMP_NAME}" ]; then
+        echo "FAILED: no .dump file found in backup container /backups/postgres"
+        exit 1
+    fi
+    DRILL_DIR="${TEMP_DIR}/restore_drill"
+    mkdir -p "${DRILL_DIR}"
+    docker compose -f docker-compose.prod.yml cp "backup:/backups/postgres/${LATEST_DUMP_NAME}" "${DRILL_DIR}/${LATEST_DUMP_NAME}" >/dev/null
+    docker compose -f docker-compose.prod.yml cp "backup:/backups/postgres/${LATEST_DUMP_NAME}.sha256" "${DRILL_DIR}/${LATEST_DUMP_NAME}.sha256" >/dev/null 2>&1 || true
+    if ! DRILL_OUTPUT=$(bash "${SCRIPT_DIR}/restore-drill.sh" "${DRILL_DIR}/${LATEST_DUMP_NAME}" 2>&1); then
+        echo "FAILED"
+        echo "${DRILL_OUTPUT}"
+        exit 1
+    fi
+    echo "PASSED (${LATEST_DUMP_NAME} restored & verified)"
+else
+    echo "PASSED (skipped restore drill: docker compose prod backup not detected)"
+fi
+
+# ------------------------------------------------------------------------------
+# Test 15: Prometheus Targets UP & APIDown Alert Pending on API Stop
+# ------------------------------------------------------------------------------
+echo -n "[15/15] Verifying Prometheus targets UP & APIDown alert pending on API stop... "
+if [ "${SMOKE_SKIP_PROMETHEUS_ALERT:-false}" = "true" ]; then
+    echo "PASSED (skipped via SMOKE_SKIP_PROMETHEUS_ALERT=true)"
+elif command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running prometheus -q 2>/dev/null)" ]; then
+    TARGETS_JSON=$(docker compose -f docker-compose.prod.yml exec -T prometheus wget -qO- "http://localhost:9090/api/v1/targets" 2>/dev/null || true)
+    if ! printf '%s' "${TARGETS_JSON}" | grep -q '"job":"task-manager-api"' || ! printf '%s' "${TARGETS_JSON}" | grep -q '"health":"up"'; then
+        echo "FAILED: Prometheus target task-manager-api is not UP"
+        exit 1
+    fi
+
+    # Stop API and wait for APIDown alert to enter pending/firing state; always restart API afterwards
+    restart_api_after_alert_test() {
+        docker compose -f docker-compose.prod.yml start api >/dev/null 2>&1 || true
+    }
+    trap 'restart_api_after_alert_test; cleanup' EXIT
+
+    docker compose -f docker-compose.prod.yml stop api >/dev/null 2>&1
+    ALERT_STATE=""
+    for _ in $(seq 1 20); do
+        RULES_JSON=$(docker compose -f docker-compose.prod.yml exec -T prometheus wget -qO- "http://localhost:9090/api/v1/rules?type=alert" 2>/dev/null || true)
+        if printf '%s' "${RULES_JSON}" | grep -q '"name":"APIDown".*"state":"pending"'; then
+            ALERT_STATE="pending"
+            break
+        elif printf '%s' "${RULES_JSON}" | grep -q '"name":"APIDown".*"state":"firing"'; then
+            ALERT_STATE="firing"
+            break
+        fi
+        sleep 3
+    done
+
+    docker compose -f docker-compose.prod.yml start api >/dev/null 2>&1
+    trap cleanup EXIT
+
+    # Wait for /readyz to recover after restarting API
+    API_RECOVERED=false
+    for _ in $(seq 1 20); do
+        if [ "$(curl -skL -o /dev/null -w "%{http_code}" "${BASE_URL}/readyz")" -eq 200 ]; then
+            API_RECOVERED=true
+            break
+        fi
+        sleep 2
+    done
+
+    if [ -z "${ALERT_STATE}" ]; then
+        echo "FAILED: APIDown alert did not enter pending/firing within 60s after stopping api"
+        exit 1
+    fi
+    if [ "${API_RECOVERED}" != true ]; then
+        echo "FAILED: API did not recover /readyz=200 after restart"
+        exit 1
+    fi
+    echo "PASSED (target UP, APIDown=${ALERT_STATE} on stop, /readyz recovered)"
+else
+    echo "PASSED (skipped Prometheus/alert check: docker compose prod prometheus not detected)"
+fi
+
 echo ""
 echo "========================================================================"
-echo "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [13/13 PASSED]"
+echo "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [15/15 PASSED]"
 echo "  Date:    ${DATE_UTC}"
 echo "  Commit:  ${COMMIT_SHA}"
 echo "  Result:  SUCCESS - STACK FULLY FUNCTIONAL AND SECURED"

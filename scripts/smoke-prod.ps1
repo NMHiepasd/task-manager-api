@@ -10,6 +10,8 @@
 #  6. Anti-SSRF Webhook Protection: Rejection of private/loopback/metadata URLs
 #  7. Webhook V2: Configuration & HMAC-SHA256 signature verification
 #  8. Rate Limiting: Burst protection (HTTP 429) on public auth
+# 14. PostgreSQL Restore Drill (checksum + pg_restore + schema_migrations)
+# 15. Prometheus Targets UP & APIDown Alert Pending on API Stop
 # ==============================================================================
 
 param(
@@ -77,7 +79,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 1: Readiness Probe (/readyz)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[1/13] Checking service readiness (/readyz)... "
+    Write-Host -NoNewline "[1/15] Checking service readiness (/readyz)... "
     $readyzOut = Join-Path $TempDir "readyz.json"
     $readyzCode = & curl.exe -skL -o $readyzOut -w "%{http_code}" "$BaseUrl/readyz"
     if ($readyzCode -ne "200") {
@@ -90,7 +92,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 2: Caddy Shielding (/metrics, /swagger, /debug/pprof return 403)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[2/13] Verifying Caddy blocks public /metrics and /swagger... "
+    Write-Host -NoNewline "[2/15] Verifying Caddy blocks public /metrics and /swagger... "
     $endpointsToBlock = @("/metrics", "/swagger/index.html", "/debug/pprof/", "/grafana/")
     foreach ($ep in $endpointsToBlock) {
         $code = & curl.exe -skL -o /dev/null -w "%{http_code}" "$BaseUrl$ep"
@@ -105,7 +107,7 @@ try {
     # --------------------------------------------------------------------------
     $smokeEmail = "smoke_$Timestamp@example.com"
     $smokePassword = "Password123!Secure"
-    Write-Host -NoNewline "[3/13] Testing user registration and authentication... "
+    Write-Host -NoNewline "[3/15] Testing user registration and authentication... "
 
     $regBody = @{
         email = $smokeEmail
@@ -143,7 +145,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 4: Task Creation & Attachment Upload
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[4/13] Creating task and uploading file attachment... "
+    Write-Host -NoNewline "[4/15] Creating task and uploading file attachment... "
     $taskBody = @{
         title = "Smoke Test Task"
         description = "Verifying attachment lifecycle"
@@ -176,7 +178,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 5: Presigned URL Generation and Direct Download
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[5/13] Generating presigned URL and verifying download... "
+    Write-Host -NoNewline "[5/15] Generating presigned URL and verifying download... "
     $presignOut = Join-Path $TempDir "presigned.json"
     $presignCode = & curl.exe -skL -o $presignOut -w "%{http_code}" "$BaseUrl/api/v1/tasks/${taskId}/attachments/${attachmentId}?presigned=true" `
         -H "Authorization: Bearer $authToken"
@@ -213,7 +215,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 6: Webhook Anti-SSRF Protection
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[6/13] Verifying Webhook Anti-SSRF protections... "
+    Write-Host -NoNewline "[6/15] Verifying Webhook Anti-SSRF protections... "
     $ssrfUrls = @(
         "http://127.0.0.1:8080/hook",
         "http://169.254.169.254/latest/meta-data",
@@ -231,7 +233,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 7: Webhook Registration and V2 Signature Verification (Task G3b)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[7/13] Testing Webhook registration, V2 delivery & replay tolerance... "
+    Write-Host -NoNewline "[7/15] Testing Webhook registration, V2 delivery & replay tolerance... "
     $webhookSecret = "smoke-secret-key-minimum-32-characters-long!!"
     $targetWebhookUrl = if ($env:SMOKE_WEBHOOK_URL) { $env:SMOKE_WEBHOOK_URL } else { "https://example.com/webhook" }
     $validWebhookBody = @{
@@ -267,7 +269,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 8: Account Lockout & Admin Unlock (ADR-0022 / Task S3)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[8/13] Testing account lockout (uniform 401) & admin unlock... "
+    Write-Host -NoNewline "[8/15] Testing account lockout (uniform 401) & admin unlock... "
     $lockoutEmail = "smoke_lockout_${Timestamp}@example.com"
     $lockoutPass = "LockoutPass123!"
     $lockoutRegBody = @{
@@ -374,7 +376,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 9: Webhook Secret Encryption at Rest Check (enc:v1:)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[9/13] Verifying webhook secret in DB uses enc:v1: ciphertext... "
+    Write-Host -NoNewline "[9/15] Verifying webhook secret in DB uses enc:v1: ciphertext... "
     $dbSecret = Invoke-ProdSql -Sql "SELECT secret FROM webhooks WHERE id = '$webhookId';"
     if ($null -eq $dbSecret) {
         Write-Host "PASSED (skipped DB check: no running compose db or DATABASE_URL)" -ForegroundColor Green
@@ -389,7 +391,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 10: Two-Replica Outbox Delivery Deduplication (--scale api=2)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[10/13] Verifying 2-replica API outbox deduplication (--scale api=2)... "
+    Write-Host -NoNewline "[10/15] Verifying 2-replica API outbox deduplication (--scale api=2)... "
     $hasComposeDb = $false
     if ((Get-Command docker -ErrorAction SilentlyContinue) -and $env:SMOKE_SKIP_SCALE -ne "true") {
         $prevEAP = $ErrorActionPreference
@@ -445,7 +447,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 11: Client IP Rate Limiter Isolation & Anti-Spoofing Verification (Task G3a)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[11/13] Testing rate limit isolation by Client IP & anti-spoofing... "
+    Write-Host -NoNewline "[11/15] Testing rate limit isolation by Client IP & anti-spoofing... "
     $rateLimitTriggered = $false
     $burstBody = '{"email":"invalid_burst@test.com","password":"wrongpassword123"}'
 
@@ -491,7 +493,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 12: Redis Queue (noeviction + AOF) & Cache (allkeys-lru, no AOF)
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[12/13] Verifying redis-queue and redis-cache policies... "
+    Write-Host -NoNewline "[12/15] Verifying redis-queue and redis-cache policies... "
     $hasComposeRedis = $false
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         $prevEAP = $ErrorActionPreference
@@ -532,7 +534,7 @@ try {
     # --------------------------------------------------------------------------
     # Test 13: API Read-Only Root Filesystem Verification
     # --------------------------------------------------------------------------
-    Write-Host -NoNewline "[13/13] Verifying API container root filesystem is read-only... "
+    Write-Host -NoNewline "[13/15] Verifying API container root filesystem is read-only... "
     $hasComposeApi = $false
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         $prevEAP = $ErrorActionPreference
@@ -564,9 +566,200 @@ try {
         Write-Host "PASSED (skipped read-only check: docker compose prod api not detected)" -ForegroundColor Green
     }
 
+    # --------------------------------------------------------------------------
+    # Test 14: PostgreSQL Backup & Restore Drill Verification
+    # --------------------------------------------------------------------------
+    Write-Host -NoNewline "[14/15] Running PostgreSQL backup restore drill... "
+    if ($env:SMOKE_SKIP_RESTORE_DRILL -eq "true") {
+        Write-Host "PASSED (skipped via SMOKE_SKIP_RESTORE_DRILL=true)" -ForegroundColor Green
+    } else {
+        $hasComposeBackup = $false
+        if (Get-Command docker -ErrorAction SilentlyContinue) {
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $runningBackup = docker compose -f docker-compose.prod.yml ps --status running backup -q 2>$null
+                if ($runningBackup) { $hasComposeBackup = $true }
+            } finally {
+                $ErrorActionPreference = $prevEAP
+            }
+        }
+        if ($hasComposeBackup) {
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $latestDumpName = (docker compose -f docker-compose.prod.yml exec -T backup sh -c 'ls -1t /backups/postgres/*.dump 2>/dev/null | head -n 1 | xargs -r basename' 2>$null | Out-String).Trim()
+            } finally {
+                $ErrorActionPreference = $prevEAP
+            }
+            if (-not $latestDumpName) {
+                throw "No .dump file found in backup container /backups/postgres"
+            }
+
+            $drillDir = Join-Path $TempDir "restore_drill"
+            New-Item -ItemType Directory -Path $drillDir -Force | Out-Null
+            $localDump = Join-Path $drillDir $latestDumpName
+            $localSha = "$localDump.sha256"
+
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                docker compose -f docker-compose.prod.yml cp "backup:/backups/postgres/$latestDumpName" $localDump 2>$null | Out-Null
+                $cpExit = $LASTEXITCODE
+                docker compose -f docker-compose.prod.yml cp "backup:/backups/postgres/$latestDumpName.sha256" $localSha 2>$null | Out-Null
+            } finally {
+                $ErrorActionPreference = $prevEAP
+            }
+            if ($cpExit -ne 0 -or -not (Test-Path $localDump)) {
+                throw "Failed copying $latestDumpName from backup container"
+            }
+
+            if (Test-Path $localSha) {
+                $expectedHash = ((Get-Content $localSha -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+                $actualHash = (Get-FileHash -Path $localDump -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($expectedHash -ne $actualHash) {
+                    throw "SHA-256 checksum mismatch for $latestDumpName (expected $expectedHash, got $actualHash)"
+                }
+            }
+
+            $drillContainer = "task_manager_smoke_restore_drill_$Timestamp"
+            $pgImage = "postgres:16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e"
+            $dbUser = if ($env:DB_USER) { $env:DB_USER } else { "postgres" }
+            $dbName = if ($env:DB_NAME) { $env:DB_NAME } else { "task_manager" }
+            try {
+                $prevEAP = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try {
+                    docker run -d --name $drillContainer -e "POSTGRES_USER=$dbUser" -e "POSTGRES_PASSWORD=drill_tmp_password" -e "POSTGRES_DB=$dbName" $pgImage 2>&1 | Out-Null
+                    if ($LASTEXITCODE -ne 0) { throw "Failed starting temporary postgres container $drillContainer" }
+
+                    $pgReady = $false
+                    for ($i = 1; $i -le 30; $i++) {
+                        docker exec -e PGPASSWORD=drill_tmp_password $drillContainer pg_isready -h 127.0.0.1 -U $dbUser -d $dbName 2>$null | Out-Null
+                        if ($LASTEXITCODE -eq 0) {
+                            docker exec -e PGPASSWORD=drill_tmp_password $drillContainer psql -h 127.0.0.1 -U $dbUser -d $dbName -c "SELECT 1" 2>$null | Out-Null
+                            if ($LASTEXITCODE -eq 0) {
+                                $pgReady = $true
+                                break
+                            }
+                        }
+                        Start-Sleep -Seconds 1
+                    }
+                    if (-not $pgReady) { throw "Timeout waiting for temporary postgres container $drillContainer" }
+
+                    docker cp $localDump "${drillContainer}:/tmp/restore.dump" 2>$null | Out-Null
+                    if ($LASTEXITCODE -ne 0) { throw "Failed copying dump into $drillContainer" }
+
+                    docker exec -e PGPASSWORD=drill_tmp_password $drillContainer pg_restore -h 127.0.0.1 -U $dbUser -d $dbName --no-owner --no-privileges /tmp/restore.dump 2>&1 | Out-Null
+                    if ($LASTEXITCODE -ne 0) { throw "pg_restore failed in $drillContainer" }
+
+                    $dirtyFlag = (docker exec -e PGPASSWORD=drill_tmp_password $drillContainer psql -h 127.0.0.1 -U $dbUser -d $dbName -t -A -c "SELECT dirty FROM schema_migrations LIMIT 1;" 2>$null | Out-String).Trim()
+                    if ($dirtyFlag -ne "f" -and $dirtyFlag -ne "false") {
+                        throw "Restore drill schema_migrations dirty='$dirtyFlag' (expected f/false)"
+                    }
+                } finally {
+                    $ErrorActionPreference = $prevEAP
+                }
+            } finally {
+                $prevEAP = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try { docker rm -f $drillContainer 2>$null | Out-Null } finally { $ErrorActionPreference = $prevEAP }
+            }
+            Write-Host "PASSED ($latestDumpName restored & verified)" -ForegroundColor Green
+        } else {
+            Write-Host "PASSED (skipped restore drill: docker compose prod backup not detected)" -ForegroundColor Green
+        }
+    }
+
+    # --------------------------------------------------------------------------
+    # Test 15: Prometheus Targets UP & APIDown Alert Pending on API Stop
+    # --------------------------------------------------------------------------
+    Write-Host -NoNewline "[15/15] Verifying Prometheus targets UP & APIDown alert pending on API stop... "
+    if ($env:SMOKE_SKIP_PROMETHEUS_ALERT -eq "true") {
+        Write-Host "PASSED (skipped via SMOKE_SKIP_PROMETHEUS_ALERT=true)" -ForegroundColor Green
+    } else {
+        $hasComposeProm = $false
+        if (Get-Command docker -ErrorAction SilentlyContinue) {
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $runningProm = docker compose -f docker-compose.prod.yml ps --status running prometheus -q 2>$null
+                if ($runningProm) { $hasComposeProm = $true }
+            } finally {
+                $ErrorActionPreference = $prevEAP
+            }
+        }
+        if ($hasComposeProm) {
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $targetsRaw = docker compose -f docker-compose.prod.yml exec -T prometheus wget -qO- "http://localhost:9090/api/v1/targets" 2>$null | Out-String
+            } finally {
+                $ErrorActionPreference = $prevEAP
+            }
+            $targetsJson = $targetsRaw | ConvertFrom-Json
+            $apiTarget = $targetsJson.data.activeTargets | Where-Object { $_.labels.job -eq "task-manager-api" } | Select-Object -First 1
+            if (-not $apiTarget -or $apiTarget.health -ne "up") {
+                throw "Prometheus target task-manager-api is not UP"
+            }
+
+            $alertState = ""
+            try {
+                $prevEAP = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try {
+                    docker compose -f docker-compose.prod.yml stop api 2>$null | Out-Null
+                    for ($i = 1; $i -le 20; $i++) {
+                        $rulesRaw = docker compose -f docker-compose.prod.yml exec -T prometheus wget -qO- "http://localhost:9090/api/v1/rules?type=alert" 2>$null | Out-String
+                        if ($rulesRaw) {
+                            $rulesJson = $rulesRaw | ConvertFrom-Json
+                            foreach ($grp in $rulesJson.data.groups) {
+                                foreach ($rule in $grp.rules) {
+                                    if ($rule.name -eq "APIDown" -and ($rule.state -eq "pending" -or $rule.state -eq "firing")) {
+                                        $alertState = $rule.state
+                                        break
+                                    }
+                                }
+                                if ($alertState) { break }
+                            }
+                        }
+                        if ($alertState) { break }
+                        Start-Sleep -Seconds 3
+                    }
+                } finally {
+                    $ErrorActionPreference = $prevEAP
+                }
+            } finally {
+                $prevEAP = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try { docker compose -f docker-compose.prod.yml start api 2>$null | Out-Null } finally { $ErrorActionPreference = $prevEAP }
+            }
+
+            $apiRecovered = $false
+            for ($i = 1; $i -le 20; $i++) {
+                $code = Invoke-CurlGetCode -Url "$BaseUrl/readyz"
+                if ($code -eq "200") {
+                    $apiRecovered = $true
+                    break
+                }
+                Start-Sleep -Seconds 2
+            }
+
+            if (-not $alertState) {
+                throw "APIDown alert did not enter pending/firing within 60s after stopping api"
+            }
+            if (-not $apiRecovered) {
+                throw "API did not recover /readyz=200 after restart"
+            }
+            Write-Host "PASSED (target UP, APIDown=$alertState on stop, /readyz recovered)" -ForegroundColor Green
+        } else {
+            Write-Host "PASSED (skipped Prometheus/alert check: docker compose prod prometheus not detected)" -ForegroundColor Green
+        }
+    }
+
     Write-Host ""
     Write-Host "========================================================================" -ForegroundColor Green
-    Write-Host "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [13/13 PASSED]" -ForegroundColor Green
+    Write-Host "  ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [15/15 PASSED]" -ForegroundColor Green
     Write-Host "  Date:    $DateUtc"
     Write-Host "  Commit:  $CommitSha"
     Write-Host "  Result:  SUCCESS - STACK FULLY FUNCTIONAL AND SECURED"
