@@ -91,7 +91,14 @@ The API implements mutation idempotency via the `Idempotency-Key` header:
 
 ## 4. Automated Security Audit Results & Tooling
 
-The codebase is continuously verified using a defense-in-depth suite of automated security scanners in the CI pipeline and pre-release audits.
+The codebase is continuously verified using a defense-in-depth suite of automated security scanners in the CI pipeline and pre-release audits. Published GHCR container images are signed keyless via **Cosign (Sigstore OIDC)**, accompanied by an **SPDX SBOM** generated with **Syft** and **SLSA build provenance attestations** (`actions/attest-build-provenance`):
+
+```bash
+cosign verify \
+  --certificate-identity-regexp="https://github.com/NMHiepasd/task-manager-api/.github/workflows/ci.yml@.*" \
+  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+  ghcr.io/nmhiepasd/task-manager-api:1.2.3
+```
 
 ### 4.1 Security Scan Results Matrix (v1.2.3 Candidate — Audited: 2026-12-07, Commit: `e258f8d`)
 

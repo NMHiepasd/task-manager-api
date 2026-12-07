@@ -190,6 +190,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4.2.2
@@ -259,6 +261,7 @@ jobs:
           retention-days: 14
 
       - name: Push Container Image to GHCR
+        id: push
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: docker/build-push-action@v6.9.0
         with:
@@ -269,3 +272,37 @@ jobs:
           build-args: |
             VERSION=${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}
           cache-from: type=gha
+
+      - name: Install Cosign
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: sigstore/cosign-installer@v3.8.0
+
+      - name: Sign Container Image with Cosign (Keyless OIDC)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: |
+          IMAGE_DIGEST="ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}"
+          cosign sign --yes "${IMAGE_DIGEST}"
+
+      - name: Generate SBOM with Syft
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: anchore/sbom-action@v0.18.0
+        with:
+          image: ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+
+      - name: Upload SBOM Artifact
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-artifact@v4.6.1
+        with:
+          name: sbom-spdx
+          path: sbom.spdx.json
+          retention-days: 30
+
+      - name: Attest Build Provenance
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/attest-build-provenance@v2.2.0
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
