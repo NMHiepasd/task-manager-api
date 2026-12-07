@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"task-manager-api/internal/repository"
 	"task-manager-api/internal/worker"
+	"task-manager-api/pkg/metrics"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -568,6 +571,63 @@ func TestAttachmentService_DeleteAttachment(t *testing.T) {
 		err := svc.DeleteAttachment(ctx, uploaderID, taskID, attachmentID)
 		require.NoError(t, err)
 		assert.Equal(t, attachment.StorageKey, enqueuedKey)
+	})
+
+	t.Run("StorageDeleteFails_EnqueueAlsoFails_LogsAndIncrementsMetric", func(t *testing.T) {
+		taskWithAssignee := task
+		taskWithAssignee.AssigneeID = pgtype.UUID{Bytes: uploaderID, Valid: true}
+		mockRepo := &mockAttachmentQuerier{
+			getTaskByIDFn: func(_ context.Context, _ uuid.UUID) (repository.Task, error) {
+				return taskWithAssignee, nil
+			},
+			getTaskAttachmentByIDFn: func(_ context.Context, _ uuid.UUID) (repository.TaskAttachment, error) {
+				return attachment, nil
+			},
+			deleteTaskAttachmentFn: func(_ context.Context, _ repository.DeleteTaskAttachmentParams) error {
+				return nil
+			},
+		}
+		mockStore := &mockStorageClient{
+			deleteFunc: func(_ context.Context, _ string) error {
+				return errors.New("temporary minio 500 internal error")
+			},
+		}
+		mockDist := &mockTaskDistributor{
+			distributeDeleteStorageObjectFn: func(_ context.Context, _ worker.DeleteStorageObjectPayload, _ ...asynq.Option) error {
+				return errors.New("redis-queue unavailable")
+			},
+		}
+
+		var logBuf bytes.Buffer
+		logger := slog.New(slog.NewTextHandler(&logBuf, nil))
+		appMetrics := metrics.NewMetrics()
+
+		svc := NewAttachmentService(mockRepo, mockStore, 10)
+		if d, ok := svc.(interface{ SetTaskDistributor(worker.TaskDistributor) }); ok {
+			d.SetTaskDistributor(mockDist)
+		}
+		if l, ok := svc.(interface{ SetLogger(*slog.Logger) }); ok {
+			l.SetLogger(logger)
+		}
+		if m, ok := svc.(interface{ SetMetrics(*metrics.Metrics) }); ok {
+			m.SetMetrics(appMetrics)
+		}
+
+		err := svc.DeleteAttachment(ctx, uploaderID, taskID, attachmentID)
+		require.NoError(t, err)
+
+		assert.Equal(t, float64(1), testutil.ToFloat64(appMetrics.StorageDeleteEnqueueFailures))
+		logOut := logBuf.String()
+		assert.Contains(t, logOut, "Failed to enqueue asynchronous storage object deletion")
+		assert.Contains(t, logOut, "attachment_service.cleanup")
+		assert.Contains(t, logOut, attachment.StorageKey)
+		assert.Contains(t, logOut, "redis-queue unavailable")
+
+		// Verify user_service source also logs contextual attributes and increments the metric
+		enqueueStorageDelete(ctx, mockDist, logger, appMetrics, "user_service.delete_account", "tasks/user-key.txt", "user_id", uploaderID.String())
+		assert.Equal(t, float64(2), testutil.ToFloat64(appMetrics.StorageDeleteEnqueueFailures))
+		assert.Contains(t, logBuf.String(), "user_service.delete_account")
+		assert.Contains(t, logBuf.String(), uploaderID.String())
 	})
 
 	t.Run("TaskCreatorModerates_Success", func(t *testing.T) {

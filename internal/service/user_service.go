@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"task-manager-api/internal/cache"
 	"task-manager-api/internal/domain"
 	"task-manager-api/internal/repository"
 	"task-manager-api/internal/worker"
 	"task-manager-api/pkg/hasher"
+	"task-manager-api/pkg/metrics"
 	"time"
 
 	"github.com/google/uuid"
@@ -78,11 +80,27 @@ func WithUserPasswordHasher(h hasher.PasswordHasher) UserServiceOption {
 	}
 }
 
+// WithUserLogger configures a structured logger for UserService.
+func WithUserLogger(logger *slog.Logger) UserServiceOption {
+	return func(s *userService) {
+		s.logger = logger
+	}
+}
+
+// WithUserMetrics configures Prometheus metrics for UserService.
+func WithUserMetrics(appMetrics *metrics.Metrics) UserServiceOption {
+	return func(s *userService) {
+		s.metrics = appMetrics
+	}
+}
+
 type userService struct {
 	repo           repository.Querier
 	cache          cache.Cache
 	passwordHasher hasher.PasswordHasher
 	distributor    worker.TaskDistributor
+	logger         *slog.Logger
+	metrics        *metrics.Metrics
 }
 
 // NewUserService constructs a new UserService instance.
@@ -215,12 +233,8 @@ func (s *userService) DeleteAccount(ctx context.Context, userID uuid.UUID, passw
 	}
 
 	_ = s.cache.Delete(ctx, fmt.Sprintf("user:%s:profile", userID))
-	if s.distributor != nil {
-		for _, key := range storageKeys {
-			_ = s.distributor.DistributeDeleteStorageObject(ctx, worker.DeleteStorageObjectPayload{
-				StorageKey: key,
-			})
-		}
+	for _, key := range storageKeys {
+		enqueueStorageDelete(ctx, s.distributor, s.logger, s.metrics, "user_service.delete_account", key, "user_id", userID.String())
 	}
 
 	return nil

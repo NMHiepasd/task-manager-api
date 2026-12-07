@@ -118,6 +118,15 @@ groups:
           summary: "Off-site backup metric is missing"
           description: "No successful off-site backup sync timestamp has been recorded for 15m."
 
+      - alert: StorageDeleteEnqueueFailed
+        expr: increase(storage_delete_enqueue_failures_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Failed to enqueue async storage object deletion"
+          description: "{{ $value | printf \"%.0f\" }} storage object deletion task(s) failed to enqueue in the last 5m; orphan objects may remain in MinIO."
+
   - name: task_manager_host_and_container_alerts
     rules:
       - alert: HostDiskUsageWarning

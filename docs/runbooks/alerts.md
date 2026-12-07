@@ -108,6 +108,11 @@ Alertmanager reads the notification webhook URL from a mounted secret file (`/et
 - **Inspect:** Check `docker compose -f docker-compose.prod.yml logs offsite-sync` and Prometheus target `backup-offsite`.
 - **Remediate:** Resolve initial `rclone` configuration/network issues and run `/usr/local/bin/sync.sh`.
 
+### `StorageDeleteEnqueueFailed` (`warning`)
+- **Meaning:** `storage_delete_enqueue_failures_total` increased, meaning `api` failed to enqueue an asynchronous `DistributeDeleteStorageObject` job to `redis-queue` during attachment cleanup or account deletion.
+- **Inspect:** Check `api` logs for `"Failed to enqueue asynchronous storage object deletion"` (includes `source`, `storage_key`, `error`) and verify `redis-queue` health.
+- **Remediate:** Restore `redis-queue` availability/memory headroom; manually delete any logged orphaned `storage_key` from MinIO if needed.
+
 ### `HostDiskUsageWarning` (`warning`) & `HostDiskUsageCritical` (`critical`)
 - **Meaning:** Host filesystem usage (including mounts backing `pgdata_prod`, `backups_prod`, and `/var/lib/docker` logs) exceeds 80% for 5m (`warning`) or 90% for 2m (`critical`).
 - **Inspect:**

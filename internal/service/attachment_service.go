@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"task-manager-api/internal/authz"
 	"task-manager-api/internal/repository"
 	"task-manager-api/internal/worker"
+	"task-manager-api/pkg/metrics"
 	"task-manager-api/pkg/storage"
 	"time"
 
@@ -108,11 +110,23 @@ type attachmentService struct {
 	maxAttachmentsPerTask int64
 	maxUserStorageBytes   int64
 	distributor           worker.TaskDistributor
+	logger                *slog.Logger
+	metrics               *metrics.Metrics
 }
 
 // SetTaskDistributor registers a background task distributor for orphan object cleanup retries.
 func (s *attachmentService) SetTaskDistributor(distributor worker.TaskDistributor) {
 	s.distributor = distributor
+}
+
+// SetLogger registers a structured logger for attachment cleanup diagnostics.
+func (s *attachmentService) SetLogger(logger *slog.Logger) {
+	s.logger = logger
+}
+
+// SetMetrics registers Prometheus metrics for attachment cleanup failure tracking.
+func (s *attachmentService) SetMetrics(appMetrics *metrics.Metrics) {
+	s.metrics = appMetrics
 }
 
 // NewAttachmentService creates a new AttachmentService instance.
@@ -140,11 +154,7 @@ func NewAttachmentService(queries repository.Querier, storage storage.Client, ma
 
 func (s *attachmentService) cleanupStorageObject(ctx context.Context, storageKey string) {
 	if err := s.storage.Delete(ctx, storageKey); err != nil {
-		if s.distributor != nil {
-			_ = s.distributor.DistributeDeleteStorageObject(ctx, worker.DeleteStorageObjectPayload{
-				StorageKey: storageKey,
-			})
-		}
+		enqueueStorageDelete(ctx, s.distributor, s.logger, s.metrics, "attachment_service.cleanup", storageKey, "delete_error", err)
 	}
 }
 

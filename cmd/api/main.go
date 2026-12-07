@@ -130,7 +130,13 @@ func main() {
 		cfg.JWTRefreshExpiration,
 		service.WithLockoutPolicy(cfg.AuthLockoutThreshold, cfg.AuthLockoutDuration, cfg.AuthLockoutWindow),
 	)
-	userService := service.NewUserService(store, cacheStore, service.WithUserPasswordHasher(passwordHasher))
+	userService := service.NewUserService(
+		store,
+		cacheStore,
+		service.WithUserPasswordHasher(passwordHasher),
+		service.WithUserLogger(log),
+		service.WithUserMetrics(appMetrics),
+	)
 	adminService := service.NewAdminService(store)
 	projectService := service.NewProjectService(store, cacheStore)
 	taskService := service.NewTaskService(store)
@@ -228,6 +234,14 @@ func main() {
 		log.Warn("Webhook encryption key ring unavailable; stored secrets will not be encrypted", "error", err)
 	}
 	webhookService := service.NewWebhookService(store, taskDistributor, cfg.AllowLocalWebhooks || cfg.WebhookAllowPrivateHosts, webhookKeyRing)
+	if attachmentService != nil {
+		if l, ok := attachmentService.(interface{ SetLogger(*slog.Logger) }); ok {
+			l.SetLogger(log)
+		}
+		if m, ok := attachmentService.(interface{ SetMetrics(*metrics.Metrics) }); ok {
+			m.SetMetrics(appMetrics)
+		}
+	}
 	if taskDistributor != nil {
 		if d, ok := attachmentService.(interface{ SetTaskDistributor(worker.TaskDistributor) }); ok {
 			d.SetTaskDistributor(taskDistributor)
