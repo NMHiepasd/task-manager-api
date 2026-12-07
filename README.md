@@ -21,18 +21,20 @@
 
 ---
 
-## Quick Start (Local Docker)
+## Quick Start (One-Line Demo)
+
+Requires only **Docker**:
 
 ```bash
 git clone https://github.com/NMHiepasd/task-manager-api.git
 cd task-manager-api
-cp .env.example .env
-docker compose up --build -d
+make demo
 ```
 
 - **Swagger UI:** `http://localhost:8080/swagger/index.html`
+- **Grafana:** `http://localhost:3001` (`admin` / `admin`)
 - **Adminer DB UI:** `http://localhost:8081`
-- **Bruno API Collection:** [`bruno/`](bruno)
+- **Bruno API Collection:** [`bruno/`](bruno) (register, login, create project, task, webhook)
 
 For full environment variables, production Compose (`docker-compose.prod.yml` + `docker-compose.monitoring.yml`), and local Go workflow, see [`docs/configuration.md`](docs/configuration.md) and [`docs/development.md`](docs/development.md).
 

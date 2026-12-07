@@ -90,3 +90,6 @@ docker-up: ## Start Docker services
 
 docker-down: ## Stop Docker services
 	docker compose down
+
+demo: ## Boot demo stack, migrate, seed sample data, and print URLs
+	bash scripts/demo.sh

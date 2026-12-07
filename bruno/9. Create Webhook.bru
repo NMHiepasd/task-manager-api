@@ -1,0 +1,22 @@
+meta {
+  name: Create Webhook
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/webhooks
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "url": "https://httpbin.org/post",
+    "events": ["task.created", "task.updated"]
+  }
+}

@@ -1,0 +1,23 @@
+meta {
+  name: Create Project
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/projects
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Demo Workspace",
+    "description": "Project created from Bruno collection",
+    "color": "#2563eb"
+  }
+}

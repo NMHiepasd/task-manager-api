@@ -20,6 +20,22 @@ services:
     networks:
       - task_network
 
+  migration:
+    image: migrate/migrate:v4.18.2@sha256:acded13a336f2b6f35fd9ce14a32834cf1e6b2a7887fe5dfc977b3e563eba39e
+    container_name: task_manager_migration
+    restart: "no"
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-task_manager}?sslmode=disable
+      - up
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - task_network
+
   api:
     build:
       context: .
@@ -32,8 +48,8 @@ services:
       - "${APP_PORT:-8080}:8080"
     environment:
       APP_PORT: 8080
-      APP_ENV: production
-      GIN_MODE: release
+      APP_ENV: ${APP_ENV:-development}
+      GIN_MODE: ${GIN_MODE:-debug}
       LOG_LEVEL: info
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-key-32-bytes-minimum!!}
       DB_URL: postgres://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-task_manager}?sslmode=disable
@@ -43,6 +59,7 @@ services:
       DB_MAX_CONN_IDLE_TIME: 30m
       DB_HEALTH_CHECK_PERIOD: 1m
       REDIS_URL: redis://redis:6379/0
+      ALLOW_SHARED_REDIS: "true"
       RATE_LIMIT_AUTH_LIMIT: ${RATE_LIMIT_AUTH_LIMIT:-100}
       RATE_LIMIT_API_LIMIT: ${RATE_LIMIT_API_LIMIT:-10000}
       S3_ENDPOINT: minio:9000
@@ -52,13 +69,22 @@ services:
       S3_USE_SSL: "false"
       S3_REGION: us-east-1
       MAX_UPLOAD_SIZE_MB: 10
+      WEBHOOK_ENCRYPTION_KEYS: ${WEBHOOK_ENCRYPTION_KEYS:-demo:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID: ${WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID:-demo}
     depends_on:
       db:
         condition: service_healthy
+      migration:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       minio:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     networks:
       - task_network
 
