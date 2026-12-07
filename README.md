@@ -113,7 +113,7 @@ This system is intentionally engineered and verified for **single-node productio
 
 ## Documentation Index
 
-- **Architecture & Schema:** [`docs/architecture.md`](docs/architecture.md) · [`docs/erd.md`](docs/erd.md) · [`docs/adr/`](docs/adr)
+- **Architecture & Schema:** [`docs/architecture.md`](docs/architecture.md) · [`docs/erd.md`](docs/erd.md) · [`docs/engineering-notes.md`](docs/engineering-notes.md) · [`docs/adr/`](docs/adr)
 - **Setup & Config:** [`docs/configuration.md`](docs/configuration.md) · [`docs/development.md`](docs/development.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - **Operations & Runbooks:** [`docs/production-readiness.md`](docs/production-readiness.md) · [`docs/runbooks/backup-restore.md`](docs/runbooks/backup-restore.md) · [`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md) · [`docs/runbooks/alerts.md`](docs/runbooks/alerts.md)
 - **Security & Verification:** [`SECURITY.md`](SECURITY.md) · [`docs/security.md`](docs/security.md) · [`docs/performance.md`](docs/performance.md) · [`docs/smoke-test.md`](docs/smoke-test.md) · [`docs/webhooks.md`](docs/webhooks.md)
