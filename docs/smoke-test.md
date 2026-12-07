@@ -79,7 +79,15 @@ bash scripts/smoke-prod.sh
 
 ## 4. Execution Evidence & Actual Output Log
 
-### 4.1 Run Record: v1.2.2 Release Candidate Smoke Test
+### 4.1 Run Record: v1.2.3 Release Candidate Smoke Test
+
+* **Date:** `2026-12-07 06:03:02Z`
+* **Git Commit:** `e258f8d` (Release Candidate)
+* **Environment:** `docker-compose.prod.yml` + `docker-compose.monitoring.yml` (`IMAGE_TAG=1.2.3-rc`, encrypted `.dump.age` restore drill + `offsite-sync` metric + `node-exporter`/`cadvisor` targets + host alert rules)
+* **Operator:** Automated Smoke Test Suite (`scripts/smoke-prod.ps1`)
+* **Result:** `ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [15/15 PASSED]`
+
+### 4.2 Historical Run Record: v1.2.2 Release Candidate Smoke Test
 
 * **Date:** `2026-12-04 05:33:59Z`
 * **Git Commit:** `38e09e4` (Release Candidate)

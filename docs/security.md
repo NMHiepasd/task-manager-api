@@ -93,7 +93,18 @@ The API implements mutation idempotency via the `Idempotency-Key` header:
 
 The codebase is continuously verified using a defense-in-depth suite of automated security scanners in the CI pipeline and pre-release audits.
 
-### 4.1 Security Scan Results Matrix (v1.2.2 Candidate — Audited: 2026-12-04, Commit: `8642e7d`)
+### 4.1 Security Scan Results Matrix (v1.2.3 Candidate — Audited: 2026-12-07, Commit: `e258f8d`)
+
+| Security Tool | Version | Scan Date | Commit / Target | Findings Count | Severity Breakdown | Status / Resolution |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **govulncheck** | `v1.x` (`go1.27.4`) | 2026-12-07 | `e258f8d` (`./...`) | **0 vulnerabilities** | 0 Critical, 0 High | 0 vulnerabilities in application code and imported packages (2 uncalled module advisories). |
+| **gosec** | `golangci-lint` (`gosec` analyzer) | 2026-12-07 | `e258f8d` (`./...`) | **0 issues** | 0 Critical, 0 High | Verified via `golangci-lint run --enable-only=gosec` on Go 1.27.4. |
+| **Trivy** | `v0.76.2` | 2026-12-07 | `e258f8d` (`local-image:1.2.3-rc` / `alpine:3.21.10`) | **0 container vulnerabilities** | 0 Critical, 0 High | 0 OS vulnerabilities (`alpine 3.21.10`) and 0 Go binary vulnerabilities (`app/server`, `app/create-admin`). |
+| **Gitleaks** | `latest` | 2026-12-07 | `e258f8d` (225 commits scanned) | **0 secret leaks** | 0 Leaks | Full git history (`3.04 MB`, 225 commits) scanned cleanly with `no leaks found`. |
+
+#### Historical Security Scan Matrices
+
+##### v1.2.2 Candidate Audit (2026-12-04, Commit: `8642e7d`)
 
 | Security Tool | Version | Scan Date | Commit / Target | Findings Count | Severity Breakdown | Status / Resolution |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
