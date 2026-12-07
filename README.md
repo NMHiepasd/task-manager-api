@@ -36,6 +36,18 @@ make demo
 - **Adminer DB UI:** `http://localhost:8081`
 - **Bruno API Collection:** [`bruno/`](bruno) (register, login, create project, task, webhook)
 
+---
+
+## Screenshots
+
+| Swagger UI (OpenAPI 3.0) | Grafana Service Overview |
+| :---: | :---: |
+| ![Swagger UI](docs/images/swagger-ui.png) | ![Grafana Dashboard](docs/images/grafana-host-dashboard.png) |
+
+**Live Alertmanager → Discord Notifications (`warning` & `critical`):**
+
+![Discord Alertmanager Notifications](docs/images/alert-discord.png)
+
 For full environment variables, production Compose (`docker-compose.prod.yml` + `docker-compose.monitoring.yml`), and local Go workflow, see [`docs/configuration.md`](docs/configuration.md) and [`docs/development.md`](docs/development.md).
 
 ---
