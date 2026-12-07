@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.3] - 2026-12-08
+
+> **Release Note:** Completes single-node production hardening with client-side encrypted off-site backups, host/container monitoring, ADR-0026 account deletion safety, ADR-0025 retention enforcement, Cosign/SBOM supply-chain signing, and portfolio-ready architecture documentation. See [`docs/RELEASE_NOTES_v1.2.3.md`](docs/RELEASE_NOTES_v1.2.3.md) and [`docs/production-readiness.md`](docs/production-readiness.md).
+
+### Added
+- **Client-Side Encrypted Off-Site Backups ([ADR-0024](docs/adr/0024-backup-and-recovery-policy.md))**: Added read-only PostgreSQL role `backup_ro` (`000014`), `age v1.4.0` encryption (`.dump.age`), least-privilege `offsite-sync` container (`offsite_egress`, `/backups:ro`, `rclone copy`), `scripts/restore-from-offsite.sh`, `scripts/restore-minio-drill.sh`, `scripts/seed-tasks.sh`, and 100k-task off-site restore drill evidence in [`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md).
+- **Host & Container Monitoring**: Added `node-exporter` and `cadvisor` to `docker-compose.monitoring.yml`, 9 host/container alert rules (`deploy/prometheus/alerts.yml`), `Host & Containers Overview` Grafana dashboard, and live 2-severity Alertmanager verification in [`docs/runbooks/alerts.md`](docs/runbooks/alerts.md).
+- **Supply-Chain & Scheduled Security**: Added keyless Cosign signing, Syft SPDX SBOM, and SLSA build provenance to `.github/workflows/ci.yml`, weekly `.github/workflows/security-scheduled.yml`, and strict Markdown link checking (`scripts/check-markdown-links.py`).
+- **Chaos & Reliability Testing**: Added `scripts/chaos-test.sh` and [`docs/reliability-tests.md`](docs/reliability-tests.md) (`3/3 PASSED`).
+- **Architecture, Demo & Community Health**: Added [`docs/architecture.md`](docs/architecture.md), [`docs/engineering-notes.md`](docs/engineering-notes.md), [`docs/configuration.md`](docs/configuration.md), [`docs/development.md`](docs/development.md), `make demo` (`scripts/demo.sh`), [`LICENSE`](LICENSE), [`SECURITY.md`](SECURITY.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), GitHub templates, and README screenshots (`docs/images/`).
+
+### Fixed
+- **Owned Projects on Account Deletion ([ADR-0026](docs/adr/0026-owned-projects-on-account-deletion.md))**: `DELETE /api/v1/me` blocks (`409 Conflict`) when owning shared projects and auto-soft-deletes solo owned projects.
+- **ADR-0025 Data Retention Job**: Added `task:cleanup_retention_data` (`webhook_deliveries` 30d, `audit_logs` 90d, soft-deleted `tasks`/`projects` 30d + MinIO attachment cleanup).
+- **Storage Cleanup Observability**: Replaced ignored `_ =` enqueue errors with structured logging, `storage_delete_enqueue_failures_total`, and `StorageDeleteEnqueueFailed` alert.
+- **Alertmanager Routing**: Added `slack_critical_webhook_url` fallback and removed `inhibit_rules` to prevent empty-`instance` cross-inhibition.
+
+---
+
 ## [1.2.2] - 2026-12-04
 
 > **Release Note:** Hardens **single-node** production deployments (`docker-compose.prod.yml` + `docker-compose.monitoring.yml`). See [`docs/production-readiness.md`](docs/production-readiness.md) for verification evidence and known non-HA limitations.
