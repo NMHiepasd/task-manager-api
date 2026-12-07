@@ -273,6 +273,11 @@ jobs:
             VERSION=${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}
           cache-from: type=gha
 
+      - name: Normalize lowercase repository name
+        id: repo
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: echo "lower=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
       - name: Install Cosign
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: sigstore/cosign-installer@v3.8.0
@@ -280,14 +285,14 @@ jobs:
       - name: Sign Container Image with Cosign (Keyless OIDC)
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         run: |
-          IMAGE_DIGEST="ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}"
+          IMAGE_DIGEST="ghcr.io/${{ steps.repo.outputs.lower }}@${{ steps.push.outputs.digest }}"
           cosign sign --yes "${IMAGE_DIGEST}"
 
       - name: Generate SBOM with Syft
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: anchore/sbom-action@v0.18.0
         with:
-          image: ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}
+          image: ghcr.io/${{ steps.repo.outputs.lower }}@${{ steps.push.outputs.digest }}
           format: spdx-json
           output-file: sbom.spdx.json
 
@@ -303,6 +308,6 @@ jobs:
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: actions/attest-build-provenance@v2.2.0
         with:
-          subject-name: ghcr.io/${{ github.repository }}
+          subject-name: ghcr.io/${{ steps.repo.outputs.lower }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
