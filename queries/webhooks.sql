@@ -89,3 +89,7 @@ SELECT * FROM webhook_deliveries
 WHERE webhook_id = $1
 ORDER BY delivered_at DESC
 LIMIT $2 OFFSET $3;
+
+-- name: DeleteOldWebhookDeliveries :execrows
+DELETE FROM webhook_deliveries
+WHERE delivered_at < $1;

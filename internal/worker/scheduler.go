@@ -58,6 +58,14 @@ func NewScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *slog.Log
 	}
 	log.Info("Registered recurring outbox cleanup job", "entry_id", entryID, "schedule", cleanupSchedule)
 
+	// 5. Register ADR-0025 retention cleanup job (deliveries, audit logs, expired soft-deleted records)
+	retentionCleanupTask := NewCleanupRetentionDataTask()
+	entryID, err = scheduler.Register(cleanupSchedule, retentionCleanupTask)
+	if err != nil {
+		return nil, fmt.Errorf("failed to register retention cleanup cron: %w", err)
+	}
+	log.Info("Registered recurring retention cleanup job", "entry_id", entryID, "schedule", cleanupSchedule)
+
 	return &Scheduler{
 		scheduler: scheduler,
 		log:       log,

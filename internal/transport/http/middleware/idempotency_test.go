@@ -59,6 +59,26 @@ func (m *mockIdempotencyQuerier) SoftDeleteSoloOwnedProjectsByUser(_ context.Con
 	return nil
 }
 
+func (m *mockIdempotencyQuerier) DeleteOldWebhookDeliveries(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockIdempotencyQuerier) DeleteOldAuditLogs(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockIdempotencyQuerier) ListAttachmentKeysForExpiredTasks(_ context.Context, _ pgtype.Timestamptz) ([]string, error) {
+	return nil, nil
+}
+
+func (m *mockIdempotencyQuerier) PurgeExpiredSoftDeletedTasks(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockIdempotencyQuerier) PurgeExpiredSoftDeletedProjects(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+	return 0, nil
+}
+
 func (m *mockIdempotencyQuerier) DeactivateUserWebhooks(_ context.Context, _ uuid.UUID) error {
 	return nil
 }

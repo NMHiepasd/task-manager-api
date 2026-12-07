@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countAttachmentsByTaskID = `-- name: CountAttachmentsByTaskID :one
@@ -115,6 +116,35 @@ func (q *Queries) GetTotalAttachmentSizeByUserID(ctx context.Context, userID uui
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const listAttachmentKeysForExpiredTasks = `-- name: ListAttachmentKeysForExpiredTasks :many
+SELECT ta.storage_key
+FROM task_attachments ta
+JOIN tasks t ON t.id = ta.task_id
+LEFT JOIN projects p ON p.id = t.project_id
+WHERE (t.deleted_at IS NOT NULL AND t.deleted_at < $1)
+   OR (p.deleted_at IS NOT NULL AND p.deleted_at < $1)
+`
+
+func (q *Queries) ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAttachmentKeysForExpiredTasks, deletedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var storage_key string
+		if err := rows.Scan(&storage_key); err != nil {
+			return nil, err
+		}
+		items = append(items, storage_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listTaskAttachmentsByTaskID = `-- name: ListTaskAttachmentsByTaskID :many

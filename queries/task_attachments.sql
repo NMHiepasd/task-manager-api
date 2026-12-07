@@ -35,3 +35,11 @@ WHERE user_id = $1;
 -- name: LockTaskAttachmentUpload :exec
 SELECT pg_advisory_xact_lock($1);
 
+-- name: ListAttachmentKeysForExpiredTasks :many
+SELECT ta.storage_key
+FROM task_attachments ta
+JOIN tasks t ON t.id = ta.task_id
+LEFT JOIN projects p ON p.id = t.project_id
+WHERE (t.deleted_at IS NOT NULL AND t.deleted_at < $1)
+   OR (p.deleted_at IS NOT NULL AND p.deleted_at < $1);
+

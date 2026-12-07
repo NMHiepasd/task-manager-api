@@ -129,6 +129,19 @@ func (q *Queries) DeactivateProjectWebhooksByUser(ctx context.Context, arg Deact
 	return err
 }
 
+const deleteOldWebhookDeliveries = `-- name: DeleteOldWebhookDeliveries :execrows
+DELETE FROM webhook_deliveries
+WHERE delivered_at < $1
+`
+
+func (q *Queries) DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldWebhookDeliveries, deliveredAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteWebhook = `-- name: DeleteWebhook :exec
 DELETE FROM webhooks
 WHERE id = $1

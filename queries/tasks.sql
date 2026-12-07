@@ -114,4 +114,12 @@ UPDATE tasks
 SET assignee_id = NULL
 WHERE project_id = $1 AND assignee_id = $2;
 
+-- name: PurgeExpiredSoftDeletedTasks :execrows
+DELETE FROM tasks t
+WHERE (t.deleted_at IS NOT NULL AND t.deleted_at < $1)
+   OR t.project_id IN (
+       SELECT p.id FROM projects p
+       WHERE p.deleted_at IS NOT NULL AND p.deleted_at < $1
+   );
+
 

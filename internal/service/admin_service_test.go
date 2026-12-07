@@ -86,6 +86,26 @@ func (m *mockAdminQuerier) ListOwnedSharedProjectsForUpdate(context.Context, uui
 func (m *mockAdminQuerier) SoftDeleteSoloOwnedProjectsByUser(context.Context, uuid.UUID) error {
 	return nil
 }
+
+func (m *mockAdminQuerier) DeleteOldWebhookDeliveries(context.Context, pgtype.Timestamptz) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockAdminQuerier) DeleteOldAuditLogs(context.Context, pgtype.Timestamptz) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockAdminQuerier) ListAttachmentKeysForExpiredTasks(context.Context, pgtype.Timestamptz) ([]string, error) {
+	return nil, nil
+}
+
+func (m *mockAdminQuerier) PurgeExpiredSoftDeletedTasks(context.Context, pgtype.Timestamptz) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockAdminQuerier) PurgeExpiredSoftDeletedProjects(context.Context, pgtype.Timestamptz) (int64, error) {
+	return 0, nil
+}
 func (m *mockAdminQuerier) DeactivateUserWebhooks(context.Context, uuid.UUID) error { return nil }
 func (m *mockAdminQuerier) SoftDeletePersonalTasksByUser(context.Context, uuid.UUID) error {
 	return nil

@@ -41,8 +41,10 @@ type Querier interface {
 	DeactivateUserWebhooks(ctx context.Context, userID uuid.UUID) error
 	DeleteExpiredRefreshTokens(ctx context.Context) error
 	DeleteIdempotencyKey(ctx context.Context, arg DeleteIdempotencyKeyParams) error
+	DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
 	DeleteOldIdempotencyKeys(ctx context.Context, createdAt pgtype.Timestamptz) error
 	DeleteOldProcessedOutboxEvents(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
+	DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
 	DeletePersonalTaskAttachmentsByUser(ctx context.Context, creatorID uuid.UUID) ([]string, error)
 	DeleteProjectMember(ctx context.Context, arg DeleteProjectMemberParams) error
 	DeleteStaleIdempotencyKey(ctx context.Context, arg DeleteStaleIdempotencyKeyParams) (int64, error)
@@ -76,6 +78,7 @@ type Querier interface {
 	GetWebhookDeliveryByID(ctx context.Context, id uuid.UUID) (WebhookDelivery, error)
 	ListActiveAdminIDsForUpdate(ctx context.Context) ([]uuid.UUID, error)
 	ListActiveWebhooksForEvent(ctx context.Context, arg ListActiveWebhooksForEventParams) ([]Webhook, error)
+	ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
 	ListAuditLogsKeyset(ctx context.Context, arg ListAuditLogsKeysetParams) ([]AuditLog, error)
 	ListOwnedSharedProjectsForUpdate(ctx context.Context, ownerID uuid.UUID) ([]ListOwnedSharedProjectsForUpdateRow, error)
 	ListProjectMembers(ctx context.Context, projectID uuid.UUID) ([]ListProjectMembersRow, error)
@@ -99,6 +102,8 @@ type Querier interface {
 	MarkOutboxEventFailed(ctx context.Context, arg MarkOutboxEventFailedParams) error
 	MarkOutboxEventPublished(ctx context.Context, id uuid.UUID) error
 	MarkOutboxEventsPublished(ctx context.Context, dollar_1 []uuid.UUID) error
+	PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
 	ReclaimStaleOutboxEvents(ctx context.Context, leaseSeconds float64) (int64, error)
 	RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (RecordFailedLoginRow, error)
 	RecordOutboxEventRetry(ctx context.Context, arg RecordOutboxEventRetryParams) error

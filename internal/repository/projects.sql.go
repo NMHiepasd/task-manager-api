@@ -363,6 +363,20 @@ func (q *Queries) ListProjectsKeyset(ctx context.Context, arg ListProjectsKeyset
 	return items, nil
 }
 
+const purgeExpiredSoftDeletedProjects = `-- name: PurgeExpiredSoftDeletedProjects :execrows
+DELETE FROM projects
+WHERE deleted_at IS NOT NULL
+  AND deleted_at < $1
+`
+
+func (q *Queries) PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeExpiredSoftDeletedProjects, deletedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const softDeleteProject = `-- name: SoftDeleteProject :exec
 UPDATE projects
 SET deleted_at = CURRENT_TIMESTAMP

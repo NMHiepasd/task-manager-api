@@ -400,6 +400,23 @@ func (q *Queries) ListTasksKeyset(ctx context.Context, arg ListTasksKeysetParams
 	return items, nil
 }
 
+const purgeExpiredSoftDeletedTasks = `-- name: PurgeExpiredSoftDeletedTasks :execrows
+DELETE FROM tasks t
+WHERE (t.deleted_at IS NOT NULL AND t.deleted_at < $1)
+   OR t.project_id IN (
+       SELECT p.id FROM projects p
+       WHERE p.deleted_at IS NOT NULL AND p.deleted_at < $1
+   )
+`
+
+func (q *Queries) PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeExpiredSoftDeletedTasks, deletedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const softDeleteTask = `-- name: SoftDeleteTask :exec
 UPDATE tasks
 SET deleted_at = CURRENT_TIMESTAMP

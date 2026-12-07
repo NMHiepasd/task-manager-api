@@ -102,3 +102,8 @@ WHERE p.owner_id = $1
         AND u.deleted_at IS NULL
   );
 
+-- name: PurgeExpiredSoftDeletedProjects :execrows
+DELETE FROM projects
+WHERE deleted_at IS NOT NULL
+  AND deleted_at < $1;
+

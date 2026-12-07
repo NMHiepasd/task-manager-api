@@ -32,6 +32,11 @@ type mockWorkerStore struct {
 	createWebhookDeliveryFn          func(ctx context.Context, arg repository.CreateWebhookDeliveryParams) (repository.WebhookDelivery, error)
 	getWebhookByIDFn                 func(ctx context.Context, id uuid.UUID) (repository.Webhook, error)
 	deleteOldProcessedOutboxEventsFn func(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
+	deleteOldWebhookDeliveriesFn     func(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
+	listAttachmentKeysForExpiredFn   func(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
+	purgeExpiredTasksFn              func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	purgeExpiredProjectsFn           func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	deleteOldAuditLogsFn             func(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
 }
 
 func (m *mockWorkerStore) DeleteExpiredRefreshTokens(ctx context.Context) error {
@@ -78,6 +83,41 @@ func (m *mockWorkerStore) GetWebhookByID(ctx context.Context, id uuid.UUID) (rep
 func (m *mockWorkerStore) DeleteOldProcessedOutboxEvents(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error) {
 	if m.deleteOldProcessedOutboxEventsFn != nil {
 		return m.deleteOldProcessedOutboxEventsFn(ctx, processedAt)
+	}
+	return 0, nil
+}
+
+func (m *mockWorkerStore) DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error) {
+	if m.deleteOldWebhookDeliveriesFn != nil {
+		return m.deleteOldWebhookDeliveriesFn(ctx, deliveredAt)
+	}
+	return 0, nil
+}
+
+func (m *mockWorkerStore) ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error) {
+	if m.listAttachmentKeysForExpiredFn != nil {
+		return m.listAttachmentKeysForExpiredFn(ctx, deletedAt)
+	}
+	return nil, nil
+}
+
+func (m *mockWorkerStore) PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
+	if m.purgeExpiredTasksFn != nil {
+		return m.purgeExpiredTasksFn(ctx, deletedAt)
+	}
+	return 0, nil
+}
+
+func (m *mockWorkerStore) PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
+	if m.purgeExpiredProjectsFn != nil {
+		return m.purgeExpiredProjectsFn(ctx, deletedAt)
+	}
+	return 0, nil
+}
+
+func (m *mockWorkerStore) DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error) {
+	if m.deleteOldAuditLogsFn != nil {
+		return m.deleteOldAuditLogsFn(ctx, createdAt)
 	}
 	return 0, nil
 }
@@ -1052,5 +1092,84 @@ func TestRedisTaskProcessor_ProcessCleanupOldOutboxEvents(t *testing.T) {
 		err := processor.ProcessCleanupOldOutboxEvents(context.Background(), task)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cleanup old outbox events failed")
+	})
+}
+
+type mockRetentionDistributor struct {
+	TaskDistributor
+	deletedKeys []string
+}
+
+func (m *mockRetentionDistributor) DistributeDeleteStorageObject(_ context.Context, payload DeleteStorageObjectPayload, _ ...asynq.Option) error {
+	m.deletedKeys = append(m.deletedKeys, payload.StorageKey)
+	return nil
+}
+
+func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
+	t.Parallel()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	t.Run("Success_EnqueuesPurgedAttachments", func(t *testing.T) {
+		t.Parallel()
+		expected30d := time.Now().Add(-30 * 24 * time.Hour)
+		expected90d := time.Now().Add(-90 * 24 * time.Hour)
+
+		store := &mockWorkerStore{
+			deleteOldWebhookDeliveriesFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+				assert.True(t, cutoff.Valid)
+				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
+				return 12, nil
+			},
+			listAttachmentKeysForExpiredFn: func(_ context.Context, cutoff pgtype.Timestamptz) ([]string, error) {
+				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
+				return []string{"tasks/1/a.txt", "tasks/2/b.png"}, nil
+			},
+			purgeExpiredTasksFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
+				return 5, nil
+			},
+			purgeExpiredProjectsFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
+				return 2, nil
+			},
+			deleteOldAuditLogsFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+				assert.True(t, cutoff.Valid)
+				assert.WithinDuration(t, expected90d, cutoff.Time, 5*time.Second)
+				return 20, nil
+			},
+		}
+		dist := &mockRetentionDistributor{}
+
+		processor := &RedisTaskProcessor{
+			store:       store,
+			distributor: dist,
+			log:         log,
+		}
+
+		task := NewCleanupRetentionDataTask()
+		require.NotNil(t, task)
+		assert.Equal(t, TypeCleanupRetentionData, task.Type())
+
+		err := processor.ProcessCleanupRetentionData(context.Background(), task)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"tasks/1/a.txt", "tasks/2/b.png"}, dist.deletedKeys)
+	})
+
+	t.Run("StoreError_Propagates", func(t *testing.T) {
+		t.Parallel()
+		store := &mockWorkerStore{
+			deleteOldWebhookDeliveriesFn: func(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+				return 0, errors.New("db timeout")
+			},
+		}
+
+		processor := &RedisTaskProcessor{
+			store: store,
+			log:   log,
+		}
+
+		err := processor.ProcessCleanupRetentionData(context.Background(), NewCleanupRetentionDataTask())
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cleanup old webhook deliveries failed")
 	})
 }

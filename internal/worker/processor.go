@@ -34,6 +34,7 @@ type TaskProcessor interface {
 	ProcessSendWebhook(ctx context.Context, task *asynq.Task) error
 	ProcessDeleteStorageObject(ctx context.Context, task *asynq.Task) error
 	ProcessCleanupOldOutboxEvents(ctx context.Context, task *asynq.Task) error
+	ProcessCleanupRetentionData(ctx context.Context, task *asynq.Task) error
 }
 
 // TaskStore defines the database access methods required by the background worker.
@@ -44,6 +45,11 @@ type TaskStore interface {
 	CreateWebhookDelivery(ctx context.Context, arg repository.CreateWebhookDeliveryParams) (repository.WebhookDelivery, error)
 	GetWebhookByID(ctx context.Context, id uuid.UUID) (repository.Webhook, error)
 	DeleteOldProcessedOutboxEvents(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
+	DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
+	ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
+	PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
 }
 
 // RedisTaskProcessor implements TaskProcessor using Asynq Server.
@@ -133,6 +139,7 @@ func NewRedisTaskProcessor(
 	mux.HandleFunc(TypeSendWebhook, processor.ProcessSendWebhook)
 	mux.HandleFunc(TypeDeleteStorageObject, processor.ProcessDeleteStorageObject)
 	mux.HandleFunc(TypeCleanupOldOutboxEvents, processor.ProcessCleanupOldOutboxEvents)
+	mux.HandleFunc(TypeCleanupRetentionData, processor.ProcessCleanupRetentionData)
 
 	return processor
 }
@@ -190,6 +197,68 @@ func (p *RedisTaskProcessor) ProcessCleanupOldOutboxEvents(ctx context.Context, 
 	}
 
 	p.log.Info("Old outbox events cleaned up successfully", "deleted_count", deletedCount)
+	return nil
+}
+
+// ProcessCleanupRetentionData enforces ADR-0025 retention windows for webhook deliveries (30d),
+// soft-deleted tasks/projects (30d grace period + attachment object cleanup), and audit logs (90d).
+func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, task *asynq.Task) error {
+	p.log.Info("Executing ADR-0025 data retention cleanup job", "task_type", task.Type())
+
+	now := time.Now()
+	cutoff30d := pgtype.Timestamptz{Time: now.Add(-30 * 24 * time.Hour), Valid: true}
+	cutoff90d := pgtype.Timestamptz{Time: now.Add(-90 * 24 * time.Hour), Valid: true}
+
+	deliveriesDeleted, err := p.store.DeleteOldWebhookDeliveries(ctx, cutoff30d)
+	if err != nil {
+		p.log.Error("Failed to delete old webhook deliveries", "error", err)
+		return fmt.Errorf("cleanup old webhook deliveries failed: %w", err)
+	}
+
+	storageKeys, err := p.store.ListAttachmentKeysForExpiredTasks(ctx, cutoff30d)
+	if err != nil {
+		p.log.Error("Failed to list attachment keys for expired soft-deleted tasks", "error", err)
+		return fmt.Errorf("list expired attachment keys failed: %w", err)
+	}
+
+	tasksPurged, err := p.store.PurgeExpiredSoftDeletedTasks(ctx, cutoff30d)
+	if err != nil {
+		p.log.Error("Failed to purge expired soft-deleted tasks", "error", err)
+		return fmt.Errorf("purge expired soft-deleted tasks failed: %w", err)
+	}
+
+	projectsPurged, err := p.store.PurgeExpiredSoftDeletedProjects(ctx, cutoff30d)
+	if err != nil {
+		p.log.Error("Failed to purge expired soft-deleted projects", "error", err)
+		return fmt.Errorf("purge expired soft-deleted projects failed: %w", err)
+	}
+
+	auditLogsDeleted, err := p.store.DeleteOldAuditLogs(ctx, cutoff90d)
+	if err != nil {
+		p.log.Error("Failed to delete old audit logs", "error", err)
+		return fmt.Errorf("cleanup old audit logs failed: %w", err)
+	}
+
+	enqueuedAttachments := 0
+	if p.distributor != nil {
+		for _, key := range storageKeys {
+			if enqErr := p.distributor.DistributeDeleteStorageObject(ctx, DeleteStorageObjectPayload{
+				StorageKey: key,
+			}); enqErr != nil {
+				p.log.Error("Failed to enqueue storage deletion for purged attachment", "storage_key", key, "error", enqErr)
+				continue
+			}
+			enqueuedAttachments++
+		}
+	}
+
+	p.log.Info("ADR-0025 data retention cleanup completed",
+		"deliveries_deleted", deliveriesDeleted,
+		"tasks_purged", tasksPurged,
+		"projects_purged", projectsPurged,
+		"audit_logs_deleted", auditLogsDeleted,
+		"attachments_enqueued", enqueuedAttachments,
+	)
 	return nil
 }
 

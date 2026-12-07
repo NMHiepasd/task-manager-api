@@ -16,3 +16,7 @@ WHERE (sqlc.narg('action')::varchar IS NULL OR action = sqlc.narg('action'))
   AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL OR (created_at, id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT $1;
+
+-- name: DeleteOldAuditLogs :execrows
+DELETE FROM audit_logs
+WHERE created_at < $1;

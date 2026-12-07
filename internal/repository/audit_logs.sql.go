@@ -49,6 +49,19 @@ func (q *Queries) CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) 
 	return i, err
 }
 
+const deleteOldAuditLogs = `-- name: DeleteOldAuditLogs :execrows
+DELETE FROM audit_logs
+WHERE created_at < $1
+`
+
+func (q *Queries) DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldAuditLogs, createdAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listAuditLogsKeyset = `-- name: ListAuditLogsKeyset :many
 SELECT id, actor_id, action, target_id, metadata, created_at FROM audit_logs
 WHERE ($2::varchar IS NULL OR action = $2)

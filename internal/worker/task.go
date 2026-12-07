@@ -27,6 +27,7 @@ const (
 	TypeSendWebhook                   = "task:send_webhook"
 	TypeDeleteStorageObject           = "storage:delete_object"
 	TypeCleanupOldOutboxEvents        = "task:cleanup_old_outbox_events"
+	TypeCleanupRetentionData          = "task:cleanup_retention_data"
 )
 
 // DeleteStorageObjectPayload defines the payload for asynchronous orphan object cleanup.
@@ -97,4 +98,9 @@ func NewDeleteStorageObjectTask(payload DeleteStorageObjectPayload) (*asynq.Task
 // NewCleanupOldOutboxEventsTask creates an Asynq task to prune processed outbox events older than 7 days.
 func NewCleanupOldOutboxEventsTask() *asynq.Task {
 	return asynq.NewTask(TypeCleanupOldOutboxEvents, nil, asynq.Queue(QueueLow), asynq.MaxRetry(3))
+}
+
+// NewCleanupRetentionDataTask creates an Asynq task to prune old webhook deliveries, audit logs, and expired soft-deleted tasks/projects per ADR-0025.
+func NewCleanupRetentionDataTask() *asynq.Task {
+	return asynq.NewTask(TypeCleanupRetentionData, nil, asynq.Queue(QueueLow), asynq.MaxRetry(3))
 }
