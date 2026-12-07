@@ -3,6 +3,9 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -79,4 +82,27 @@ func (v ValidationErrors) Error() string {
 
 func (v ValidationErrors) Unwrap() error {
 	return ErrValidation
+}
+
+// OwnedProjectRef identifies an active shared project that blocks account deletion.
+type OwnedProjectRef struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// OwnedSharedProjectsError indicates the user owns shared projects with other active members.
+type OwnedSharedProjectsError struct {
+	Projects []OwnedProjectRef
+}
+
+func (e OwnedSharedProjectsError) Error() string {
+	parts := make([]string, 0, len(e.Projects))
+	for _, p := range e.Projects {
+		parts = append(parts, fmt.Sprintf("%s (%s)", p.Name, p.ID))
+	}
+	return "cannot delete account while owning shared projects: " + strings.Join(parts, ", ")
+}
+
+func (e OwnedSharedProjectsError) Unwrap() error {
+	return ErrConflict
 }

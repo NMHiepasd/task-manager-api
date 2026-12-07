@@ -347,3 +347,101 @@ func TestIntegration_ExportData_ScopedToCallerOnly_And_RateLimited(t *testing.T)
 	}
 	assert.True(t, got429, "expected rate limiter to return HTTP 429 on rapid /me/export calls")
 }
+
+func TestIntegration_DeleteAccount_OwnedProjectsPolicy(t *testing.T) {
+	ctx := context.Background()
+	pwdHasher := hasher.NewBcryptHasher(4)
+	tokenMaker, err := token.NewJWTMaker("12345678901234567890123456789012")
+	require.NoError(t, err)
+
+	authSvc := service.NewAuthService(
+		testStore,
+		pwdHasher,
+		tokenMaker,
+		15*time.Minute,
+		24*time.Hour,
+		service.WithLockoutPolicy(5, 15*time.Minute, 15*time.Minute),
+	)
+	userSvc := service.NewUserService(testStore, cache.NewNoopCache(), service.WithUserPasswordHasher(pwdHasher))
+
+	ownerPass := "OwnerPass123!"
+	owner, err := authSvc.Register(ctx, service.RegisterInput{
+		Email:    "owner-proj-" + uuid.New().String()[:8] + "@example.com",
+		Password: ownerPass,
+		FullName: "Project Owner",
+	})
+	require.NoError(t, err)
+
+	member, err := authSvc.Register(ctx, service.RegisterInput{
+		Email:    "member-proj-" + uuid.New().String()[:8] + "@example.com",
+		Password: "MemberPass123!",
+		FullName: "Project Member",
+	})
+	require.NoError(t, err)
+
+	// Owner creates a solo project and a shared project
+	soloProj, err := testStore.CreateProject(ctx, repository.CreateProjectParams{
+		OwnerID: owner.User.ID,
+		Name:    "Solo Personal Project",
+	})
+	require.NoError(t, err)
+
+	sharedProj, err := testStore.CreateProject(ctx, repository.CreateProjectParams{
+		OwnerID: owner.User.ID,
+		Name:    "Shared Team Project",
+	})
+	require.NoError(t, err)
+
+	_, err = testStore.AddProjectMember(ctx, repository.AddProjectMemberParams{
+		ProjectID: sharedProj.ID,
+		UserID:    member.User.ID,
+		Role:      "editor",
+	})
+	require.NoError(t, err)
+
+	router := transportHttp.NewRouter(transportHttp.RouterDependencies{
+		Config:      &config.Config{AppEnv: "test", RequestTimeout: 30 * time.Second},
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		DBPool:      testPool,
+		UserService: userSvc,
+		TokenMaker:  tokenMaker,
+	})
+
+	// 1. Account deletion is blocked (409) when owning a shared project, listing it in detail
+	body, _ := json.Marshal(map[string]string{"password": ownerPass})
+	reqBlocked := httptest.NewRequest(http.MethodDelete, "/api/v1/me", bytes.NewReader(body))
+	reqBlocked.Header.Set("Authorization", "Bearer "+owner.AccessToken)
+	reqBlocked.Header.Set("Content-Type", "application/json")
+	recBlocked := httptest.NewRecorder()
+	router.ServeHTTP(recBlocked, reqBlocked)
+	require.Equal(t, http.StatusConflict, recBlocked.Code)
+	assert.Contains(t, recBlocked.Body.String(), sharedProj.ID.String())
+	assert.Contains(t, recBlocked.Body.String(), "Shared Team Project")
+
+	// Owner and solo project remain intact while blocked
+	ownerRow, err := testStore.GetUserByID(ctx, owner.User.ID)
+	require.NoError(t, err)
+	assert.False(t, ownerRow.DeletedAt.Valid)
+	_, err = testStore.GetProjectByID(ctx, soloProj.ID)
+	require.NoError(t, err)
+
+	// 2. Remove collaborator from shared project -> deletion succeeds (204) and solo/empty owned projects are soft-deleted
+	err = testStore.DeleteProjectMember(ctx, repository.DeleteProjectMemberParams{
+		ProjectID: sharedProj.ID,
+		UserID:    member.User.ID,
+	})
+	require.NoError(t, err)
+
+	reqOK := httptest.NewRequest(http.MethodDelete, "/api/v1/me", bytes.NewReader(body))
+	reqOK.Header.Set("Authorization", "Bearer "+owner.AccessToken)
+	reqOK.Header.Set("Content-Type", "application/json")
+	recOK := httptest.NewRecorder()
+	router.ServeHTTP(recOK, reqOK)
+	require.Equal(t, http.StatusNoContent, recOK.Code)
+
+	// Neither soloProj nor sharedProj (now memberless) remains active
+	_, err = testStore.GetProjectByID(ctx, soloProj.ID)
+	assert.Error(t, err)
+	_, err = testStore.GetProjectByID(ctx, sharedProj.ID)
+	assert.Error(t, err)
+}

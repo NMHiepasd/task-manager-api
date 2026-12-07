@@ -79,6 +79,13 @@ func (m *mockAdminQuerier) GetOutboxMetrics(context.Context) (repository.GetOutb
 }
 
 func (m *mockAdminQuerier) AnonymizeAndDeleteUser(context.Context, uuid.UUID) error { return nil }
+func (m *mockAdminQuerier) ListOwnedSharedProjectsForUpdate(context.Context, uuid.UUID) ([]repository.ListOwnedSharedProjectsForUpdateRow, error) {
+	return nil, nil
+}
+
+func (m *mockAdminQuerier) SoftDeleteSoloOwnedProjectsByUser(context.Context, uuid.UUID) error {
+	return nil
+}
 func (m *mockAdminQuerier) DeactivateUserWebhooks(context.Context, uuid.UUID) error { return nil }
 func (m *mockAdminQuerier) SoftDeletePersonalTasksByUser(context.Context, uuid.UUID) error {
 	return nil

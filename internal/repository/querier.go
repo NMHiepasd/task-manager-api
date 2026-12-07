@@ -77,6 +77,7 @@ type Querier interface {
 	ListActiveAdminIDsForUpdate(ctx context.Context) ([]uuid.UUID, error)
 	ListActiveWebhooksForEvent(ctx context.Context, arg ListActiveWebhooksForEventParams) ([]Webhook, error)
 	ListAuditLogsKeyset(ctx context.Context, arg ListAuditLogsKeysetParams) ([]AuditLog, error)
+	ListOwnedSharedProjectsForUpdate(ctx context.Context, ownerID uuid.UUID) ([]ListOwnedSharedProjectsForUpdateRow, error)
 	ListProjectMembers(ctx context.Context, projectID uuid.UUID) ([]ListProjectMembersRow, error)
 	ListProjectsByMember(ctx context.Context, arg ListProjectsByMemberParams) ([]ListProjectsByMemberRow, error)
 	ListProjectsByMemberKeyset(ctx context.Context, arg ListProjectsByMemberKeysetParams) ([]ListProjectsByMemberKeysetRow, error)
@@ -107,6 +108,7 @@ type Querier interface {
 	RevokeRefreshToken(ctx context.Context, tokenHash string) error
 	SoftDeletePersonalTasksByUser(ctx context.Context, creatorID uuid.UUID) error
 	SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectParams) error
+	SoftDeleteSoloOwnedProjectsByUser(ctx context.Context, ownerID uuid.UUID) error
 	SoftDeleteTask(ctx context.Context, id uuid.UUID) error
 	SoftDeleteUser(ctx context.Context, id uuid.UUID) error
 	UnassignTasksByProjectAndUser(ctx context.Context, arg UnassignTasksByProjectAndUserParams) error

@@ -449,7 +449,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Verify current password, anonymize user PII, revoke tokens, deactivate webhooks, and enqueue personal attachment cleanup",
+                "description": "Verify current password, block with 409 if owning shared projects, soft-delete solo projects, anonymize user PII, revoke tokens, deactivate webhooks, and enqueue personal attachment cleanup",
                 "consumes": [
                     "application/json"
                 ],

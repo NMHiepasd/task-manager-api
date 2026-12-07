@@ -172,6 +172,22 @@ func (s *userService) DeleteAccount(ctx context.Context, userID uuid.UUID, passw
 			}
 		}
 
+		sharedOwned, txErr := q.ListOwnedSharedProjectsForUpdate(ctx, userID)
+		if txErr != nil {
+			return fmt.Errorf("failed to check owned shared projects: %w", txErr)
+		}
+		if len(sharedOwned) > 0 {
+			refs := make([]domain.OwnedProjectRef, 0, len(sharedOwned))
+			for _, p := range sharedOwned {
+				refs = append(refs, domain.OwnedProjectRef{ID: p.ID, Name: p.Name})
+			}
+			return &domain.OwnedSharedProjectsError{Projects: refs}
+		}
+
+		if txErr = q.SoftDeleteSoloOwnedProjectsByUser(ctx, userID); txErr != nil {
+			return fmt.Errorf("failed to soft-delete solo owned projects: %w", txErr)
+		}
+
 		if txErr = q.RevokeAllUserRefreshTokens(ctx, userID); txErr != nil {
 			return fmt.Errorf("failed to revoke refresh tokens: %w", txErr)
 		}

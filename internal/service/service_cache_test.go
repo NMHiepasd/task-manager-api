@@ -169,6 +169,14 @@ func (m *mockQuerierWithHooks) GetOutboxMetrics(context.Context) (repository.Get
 
 func (m *mockQuerierWithHooks) AnonymizeAndDeleteUser(context.Context, uuid.UUID) error { return nil }
 
+func (m *mockQuerierWithHooks) ListOwnedSharedProjectsForUpdate(context.Context, uuid.UUID) ([]repository.ListOwnedSharedProjectsForUpdateRow, error) {
+	return nil, nil
+}
+
+func (m *mockQuerierWithHooks) SoftDeleteSoloOwnedProjectsByUser(context.Context, uuid.UUID) error {
+	return nil
+}
+
 func (m *mockQuerierWithHooks) DeactivateUserWebhooks(context.Context, uuid.UUID) error { return nil }
 
 func (m *mockQuerierWithHooks) SoftDeletePersonalTasksByUser(context.Context, uuid.UUID) error {

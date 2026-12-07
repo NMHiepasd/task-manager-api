@@ -52,7 +52,7 @@ type DeleteAccountRequest struct {
 
 // DeleteMe anonymizes and soft-deletes the authenticated user's account.
 // @Summary      Delete current user account
-// @Description  Verify current password, anonymize user PII, revoke tokens, deactivate webhooks, and enqueue personal attachment cleanup
+// @Description  Verify current password, block with 409 if owning shared projects, soft-delete solo projects, anonymize user PII, revoke tokens, deactivate webhooks, and enqueue personal attachment cleanup
 // @Tags         users
 // @Accept       json
 // @Produce      application/problem+json

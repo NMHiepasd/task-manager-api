@@ -51,6 +51,14 @@ func (m *mockIdempotencyQuerier) AnonymizeAndDeleteUser(_ context.Context, _ uui
 	return nil
 }
 
+func (m *mockIdempotencyQuerier) ListOwnedSharedProjectsForUpdate(_ context.Context, _ uuid.UUID) ([]repository.ListOwnedSharedProjectsForUpdateRow, error) {
+	return nil, nil
+}
+
+func (m *mockIdempotencyQuerier) SoftDeleteSoloOwnedProjectsByUser(_ context.Context, _ uuid.UUID) error {
+	return nil
+}
+
 func (m *mockIdempotencyQuerier) DeactivateUserWebhooks(_ context.Context, _ uuid.UUID) error {
 	return nil
 }

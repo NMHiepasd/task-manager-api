@@ -1,7 +1,7 @@
 # ADR 0025: Data Retention and Account Deletion Policy
 
 ## Status
-Accepted
+Accepted (Amended by [ADR 0026](./0026-owned-projects-on-account-deletion.md))
 
 ## Context
 
@@ -76,3 +76,4 @@ To protect against unauthorized account takeover and preserve referential integr
 ## References
 - [ADR 0020: Transactional Outbox Pattern](./0020-transactional-outbox-pattern.md)
 - [ADR 0023: Admin Auditor Scope](./0023-admin-auditor-scope.md)
+- [ADR 0026: Owned Projects Handling on Account Deletion](./0026-owned-projects-on-account-deletion.md)

@@ -71,3 +71,34 @@ FROM projects p
 JOIN project_members pm ON pm.project_id = p.id
 WHERE pm.user_id = $1 AND p.deleted_at IS NULL;
 
+-- name: ListOwnedSharedProjectsForUpdate :many
+SELECT p.id, p.name
+FROM projects p
+WHERE p.owner_id = $1
+  AND p.deleted_at IS NULL
+  AND EXISTS (
+      SELECT 1
+      FROM project_members pm
+      JOIN users u ON u.id = pm.user_id
+      WHERE pm.project_id = p.id
+        AND pm.user_id != $1
+        AND u.deleted_at IS NULL
+  )
+ORDER BY p.created_at ASC, p.id ASC
+FOR UPDATE OF p;
+
+-- name: SoftDeleteSoloOwnedProjectsByUser :exec
+UPDATE projects p
+SET deleted_at = CURRENT_TIMESTAMP,
+    updated_at = CURRENT_TIMESTAMP
+WHERE p.owner_id = $1
+  AND p.deleted_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1
+      FROM project_members pm
+      JOIN users u ON u.id = pm.user_id
+      WHERE pm.project_id = p.id
+        AND pm.user_id != $1
+        AND u.deleted_at IS NULL
+  );
+

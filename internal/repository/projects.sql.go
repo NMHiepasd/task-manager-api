@@ -101,6 +101,48 @@ func (q *Queries) GetProjectByID(ctx context.Context, id uuid.UUID) (Project, er
 	return i, err
 }
 
+const listOwnedSharedProjectsForUpdate = `-- name: ListOwnedSharedProjectsForUpdate :many
+SELECT p.id, p.name
+FROM projects p
+WHERE p.owner_id = $1
+  AND p.deleted_at IS NULL
+  AND EXISTS (
+      SELECT 1
+      FROM project_members pm
+      JOIN users u ON u.id = pm.user_id
+      WHERE pm.project_id = p.id
+        AND pm.user_id != $1
+        AND u.deleted_at IS NULL
+  )
+ORDER BY p.created_at ASC, p.id ASC
+FOR UPDATE OF p
+`
+
+type ListOwnedSharedProjectsForUpdateRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+func (q *Queries) ListOwnedSharedProjectsForUpdate(ctx context.Context, ownerID uuid.UUID) ([]ListOwnedSharedProjectsForUpdateRow, error) {
+	rows, err := q.db.Query(ctx, listOwnedSharedProjectsForUpdate, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnedSharedProjectsForUpdateRow{}
+	for rows.Next() {
+		var i ListOwnedSharedProjectsForUpdateRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectsByMember = `-- name: ListProjectsByMember :many
 SELECT p.id, p.owner_id, p.name, p.description, p.color, p.version, p.created_at, p.updated_at, p.deleted_at,
        pm.role AS member_role
@@ -334,6 +376,27 @@ type SoftDeleteProjectParams struct {
 
 func (q *Queries) SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectParams) error {
 	_, err := q.db.Exec(ctx, softDeleteProject, arg.ID, arg.OwnerID)
+	return err
+}
+
+const softDeleteSoloOwnedProjectsByUser = `-- name: SoftDeleteSoloOwnedProjectsByUser :exec
+UPDATE projects p
+SET deleted_at = CURRENT_TIMESTAMP,
+    updated_at = CURRENT_TIMESTAMP
+WHERE p.owner_id = $1
+  AND p.deleted_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1
+      FROM project_members pm
+      JOIN users u ON u.id = pm.user_id
+      WHERE pm.project_id = p.id
+        AND pm.user_id != $1
+        AND u.deleted_at IS NULL
+  )
+`
+
+func (q *Queries) SoftDeleteSoloOwnedProjectsByUser(ctx context.Context, ownerID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, softDeleteSoloOwnedProjectsByUser, ownerID)
 	return err
 }
 
