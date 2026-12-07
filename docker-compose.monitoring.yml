@@ -3,6 +3,16 @@ services:
     image: prom/alertmanager:v0.27.0@sha256:e13b6ed5cb929eeaee733479dce55e10eb3bc2e9c4586c705a4e8da41e5eacf5
     container_name: task_manager_alertmanager_prod
     restart: unless-stopped
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -s /etc/alertmanager/secrets/slack_critical_webhook_url ]; then
+          cp /etc/alertmanager/secrets/slack_critical_webhook_url /tmp/slack_critical_webhook_url
+        else
+          cp /etc/alertmanager/secrets/slack_webhook_url /tmp/slack_critical_webhook_url
+        fi
+        exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
     volumes:
       - ./deploy/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - ./deploy/alertmanager/secrets:/etc/alertmanager/secrets:ro
@@ -90,6 +100,50 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - backend
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2@sha256:4032c6d5bfd752342c3e631c2f1de93ba6b86c41db6b167b9a35372c139e7706
+    container_name: task_manager_node_exporter_prod
+    restart: unless-stopped
+    mem_limit: ${NODE_EXPORTER_MEM_LIMIT:-64m}
+    cpus: ${NODE_EXPORTER_CPUS:-0.25}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    networks:
+      - backend
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.51.0@sha256:771a65c7877817cd9bb4c2d9eecb9fd1ac56f370287617658c51a35061efa71a
+    container_name: task_manager_cadvisor_prod
+    restart: unless-stopped
+    mem_limit: ${CADVISOR_MEM_LIMIT:-192m}
+    cpus: ${CADVISOR_CPUS:-0.50}
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    command:
+      - "--housekeeping_interval=15s"
+      - "--docker_only=true"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
     networks:
       - backend
 

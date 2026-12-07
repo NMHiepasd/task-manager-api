@@ -99,3 +99,104 @@ groups:
         annotations:
           summary: "Automated backup is stale (> 26h)"
           description: "Last successful backup was {{ $value | printf \"%.0f\" }}s ago (threshold: 93600s / 26h)."
+
+      - alert: OffsiteBackupStale
+        expr: (time() - backup_last_offsite_success_timestamp_seconds) > 100800
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Off-site backup sync is stale (> 28h)"
+          description: "Last successful off-site backup sync was {{ $value | printf \"%.0f\" }}s ago (threshold: 100800s / 28h)."
+
+      - alert: OffsiteBackupMissing
+        expr: absent(backup_last_offsite_success_timestamp_seconds)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Off-site backup metric is missing"
+          description: "No successful off-site backup sync timestamp has been recorded for 15m."
+
+  - name: task_manager_host_and_container_alerts
+    rules:
+      - alert: HostDiskUsageWarning
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|fuse.lxcfs|squashfs|vfat|overlay|nsfs",mountpoint!~"^/(boot|dev|proc|sys|run).*"} / node_filesystem_size_bytes{fstype!~"tmpfs|fuse.lxcfs|squashfs|vfat|overlay|nsfs",mountpoint!~"^/(boot|dev|proc|sys|run).*"})) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host disk usage > 80% on {{ $labels.mountpoint }}"
+          description: "Filesystem {{ $labels.mountpoint }} ({{ $labels.device }}) is {{ $value | printf \"%.1f\" }}% full."
+
+      - alert: HostDiskUsageCritical
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|fuse.lxcfs|squashfs|vfat|overlay|nsfs",mountpoint!~"^/(boot|dev|proc|sys|run).*"} / node_filesystem_size_bytes{fstype!~"tmpfs|fuse.lxcfs|squashfs|vfat|overlay|nsfs",mountpoint!~"^/(boot|dev|proc|sys|run).*"})) * 100 > 90
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host disk usage > 90% on {{ $labels.mountpoint }}"
+          description: "Filesystem {{ $labels.mountpoint }} ({{ $labels.device }}) is {{ $value | printf \"%.1f\" }}% full. Risk of PostgreSQL/Docker write failure."
+
+      - alert: HostInodeUsageWarning
+        expr: (1 - (node_filesystem_files_free{fstype!~"tmpfs|fuse.lxcfs|squashfs|vfat|overlay|nsfs",mountpoint!~"^/(boot|dev|proc|sys|run).*"} / node_filesystem_files{fstype!~"tmpfs|fuse.lxcfs|squashfs|vfat|overlay|nsfs",mountpoint!~"^/(boot|dev|proc|sys|run).*"})) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host inode usage > 80% on {{ $labels.mountpoint }}"
+          description: "Inode usage on {{ $labels.mountpoint }} is {{ $value | printf \"%.1f\" }}%."
+
+      - alert: HostInodeUsageCritical
+        expr: (1 - (node_filesystem_files_free{fstype!~"tmpfs|fuse.lxcfs|squashfs|vfat|overlay|nsfs",mountpoint!~"^/(boot|dev|proc|sys|run).*"} / node_filesystem_files{fstype!~"tmpfs|fuse.lxcfs|squashfs|vfat|overlay|nsfs",mountpoint!~"^/(boot|dev|proc|sys|run).*"})) * 100 > 90
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host inode usage > 90% on {{ $labels.mountpoint }}"
+          description: "Inode usage on {{ $labels.mountpoint }} is {{ $value | printf \"%.1f\" }}%. File creation may fail even with free bytes."
+
+      - alert: HostMemoryHigh
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host RAM usage > 85%"
+          description: "Host memory utilization is {{ $value | printf \"%.1f\" }}%."
+
+      - alert: HostMemoryCritical
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host RAM usage > 95%"
+          description: "Host memory utilization is {{ $value | printf \"%.1f\" }}%. Kernel OOM killer risk is imminent."
+
+      - alert: ContainerRestartLoop
+        expr: changes(container_start_time_seconds{name!=""}[15m]) >= 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} is restarting repeatedly"
+          description: "Container {{ $labels.name }} restarted {{ $value | printf \"%.0f\" }} times in the last 15m."
+
+      - alert: ContainerOOMKilled
+        expr: increase(container_oom_events_total{name!=""}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Container {{ $labels.name }} experienced an OOM kill"
+          description: "cAdvisor recorded {{ $value | printf \"%.0f\" }} OOM kill event(s) for {{ $labels.name }} in the last 5m."
+
+      - alert: ContainerHighMemoryUsage
+        expr: (container_memory_working_set_bytes{name!=""} / container_spec_memory_limit_bytes{name!=""}) * 100 > 90 and container_spec_memory_limit_bytes{name!=""} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} memory > 90% of limit"
+          description: "Container {{ $labels.name }} working set is at {{ $value | printf \"%.1f\" }}% of its configured mem_limit."

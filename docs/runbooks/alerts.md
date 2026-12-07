@@ -11,6 +11,8 @@ Alertmanager reads the notification webhook URL from a mounted secret file (`/et
 1. Create the secret file on the host (works with Slack Incoming Webhooks or Discord `/slack`-compatible webhook URLs):
    ```bash
    cp deploy/alertmanager/secrets/slack_webhook_url.example deploy/alertmanager/secrets/slack_webhook_url
+   # Optional: dedicated channel for severity=critical (falls back to slack_webhook_url if omitted)
+   cp deploy/alertmanager/secrets/slack_critical_webhook_url.example deploy/alertmanager/secrets/slack_critical_webhook_url
    # Replace contents with your real webhook URL (single line, no trailing spaces)
    ```
    *(If you prefer Telegram or SMTP email, replace `slack_configs` in `deploy/alertmanager/alertmanager.yml` with `telegram_configs` using `bot_token_file` or `email_configs` using `auth_password_file`.)*
@@ -92,6 +94,59 @@ Alertmanager reads the notification webhook URL from a mounted secret file (`/et
   ```
 - **Remediate:** Fix DB/MinIO backup error shown in logs and trigger a manual run: `docker compose -f docker-compose.prod.yml exec backup /usr/local/bin/run-backup.sh`.
 
+### `OffsiteBackupStale` (`critical`)
+- **Meaning:** `time() - backup_last_offsite_success_timestamp_seconds > 100800` (28 hours) for 5m.
+- **Inspect:**
+  ```bash
+  docker compose -f docker-compose.prod.yml ps offsite-sync
+  docker compose -f docker-compose.prod.yml logs --tail=100 offsite-sync
+  ```
+- **Remediate:** Verify network egress, `deploy/offsite-sync/secrets/rclone.conf` credentials, and remote bucket health; trigger manual sync: `docker compose -f docker-compose.prod.yml exec offsite-sync /usr/local/bin/sync.sh`.
+
+### `OffsiteBackupMissing` (`warning`)
+- **Meaning:** `backup_last_offsite_success_timestamp_seconds` has been absent for 15m (e.g., `offsite-sync` has never completed a sync since startup or `backup:9105/offsite` is unreachable).
+- **Inspect:** Check `docker compose -f docker-compose.prod.yml logs offsite-sync` and Prometheus target `backup-offsite`.
+- **Remediate:** Resolve initial `rclone` configuration/network issues and run `/usr/local/bin/sync.sh`.
+
+### `HostDiskUsageWarning` (`warning`) & `HostDiskUsageCritical` (`critical`)
+- **Meaning:** Host filesystem usage (including mounts backing `pgdata_prod`, `backups_prod`, and `/var/lib/docker` logs) exceeds 80% for 5m (`warning`) or 90% for 2m (`critical`).
+- **Inspect:**
+  ```bash
+  df -h
+  docker system df
+  du -sh /var/lib/docker/containers/* 2>/dev/null | sort -h | tail -n 10
+  ```
+- **Remediate:** Prune unused Docker images/build cache (`docker image prune -a`), verify log rotation (`max-size: 10m`, `max-file: 5`), check `BACKUP_RETENTION_COUNT`, or expand host disk volume.
+
+### `HostInodeUsageWarning` (`warning`) & `HostInodeUsageCritical` (`critical`)
+- **Meaning:** Host filesystem inode usage exceeds 80% (`warning`) or 90% (`critical`).
+- **Inspect:** `df -i` and locate directories with excessive small files (`find /var/lib/docker -xdev -printf '%h\n' | sort | uniq -c | sort -rn | head`).
+- **Remediate:** Clean up orphaned temporary files, Docker build cache, or excessive small attachment/snapshot files.
+
+### `HostMemoryHigh` (`warning`) & `HostMemoryCritical` (`critical`)
+- **Meaning:** Available host RAM dropped below 15% (`warning`, > 85% used) or 5% (`critical`, > 95% used).
+- **Inspect:** `free -h`, `top`/`htop`, and `docker stats --no-stream`.
+- **Remediate:** Identify memory-heavy containers or external host processes, check `mem_limit` caps in `docker-compose.prod.yml`, or upgrade host RAM.
+
+### `ContainerRestartLoop` (`warning`)
+- **Meaning:** A container restarted 3 or more times within 15m (`changes(container_start_time_seconds[15m]) >= 3`).
+- **Inspect:**
+  ```bash
+  docker compose -f docker-compose.prod.yml ps
+  docker compose -f docker-compose.prod.yml logs --tail=100 <service>
+  ```
+- **Remediate:** Fix failing startup dependencies, misconfigured env vars, or crash bugs shown in container logs.
+
+### `ContainerOOMKilled` (`critical`)
+- **Meaning:** Kernel OOM killer terminated a container (`increase(container_oom_events_total[5m]) > 0`).
+- **Inspect:** `docker inspect <container> --format '{{.State.OOMKilled}} {{.State.ExitCode}}'` and `dmesg -T | grep -i oom`.
+- **Remediate:** Increase the container's `mem_limit` in `.env` / `docker-compose.prod.yml` or investigate memory leaks (e.g., Go pprof / Redis `maxmemory`).
+
+### `ContainerHighMemoryUsage` (`warning`)
+- **Meaning:** Container working set memory exceeds 90% of its configured `mem_limit` for 5m.
+- **Inspect:** `docker stats --no-stream` and Grafana container memory panel.
+- **Remediate:** Tune application pool/buffer sizes or raise `mem_limit` before an OOM kill occurs.
+
 ---
 
 ## 3. Live Alert Verification Evidence
@@ -109,4 +164,11 @@ Date (UTC):  2026-12-04 09:04:46Z
 Commit:      39f31a0 (with alertmanager.yml title_link="" Discord /slack fix)
 Channel:     Discord (/slack webhook)
 Result:      APIDown entered firing when api stopped; Alertmanager dispatched notification to Discord with 0 delivery errors; api restarted and /readyz recovered 200.
+```
+
+```text
+Date (UTC):  2026-12-06 16:26:49Z
+Commit:      e51effb (with v1.2.3 B3 alertmanager.yml critical fallback & host dashboard)
+Channel:     Discord (/slack webhook)
+Result:      Dispatched both TestHostDiskWarning (severity=warning) and TestHostDiskCritical (severity=critical) via amtool; both notifications arrived on Discord with distinct titles/colors, and Grafana "Host & Containers Overview" dashboard displayed live node_exporter + cAdvisor metrics.
 ```
