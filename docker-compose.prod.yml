@@ -152,8 +152,11 @@ services:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       POSTGRES_DB: ${DB_NAME:-task_manager}
+      BACKUP_DB_USER: ${BACKUP_DB_USER:-backup_ro}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:-}
     volumes:
       - pgdata_prod:/var/lib/postgresql/data
+      - ./deploy/postgres/init-backup-role.sh:/docker-entrypoint-initdb.d/01-backup-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-task_manager}"]
       interval: 5s
@@ -234,14 +237,23 @@ services:
     container_name: task_manager_backup_prod
     restart: unless-stopped
     logging: *default-logging
+    mem_limit: ${BACKUP_MEM_LIMIT:-256m}
+    cpus: ${BACKUP_CPUS:-0.50}
     security_opt:
       - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+      - /var/run:rw,noexec,nosuid,nodev,size=4m
+    cap_drop:
+      - ALL
     environment:
+      HOME: /tmp
       DB_HOST: db
       DB_PORT: 5432
-      DB_USER: ${DB_USER:-postgres}
+      DB_USER: ${BACKUP_DB_USER:-backup_ro}
       DB_NAME: ${DB_NAME:-task_manager}
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_PASSWORD: ${BACKUP_DB_PASSWORD:?BACKUP_DB_PASSWORD is required}
       S3_ENDPOINT: ${S3_ENDPOINT:-minio:9000}
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-task-attachments}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-task_s3_admin}
@@ -252,11 +264,16 @@ services:
       BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
       BACKUP_RUN_ON_STARTUP: ${BACKUP_RUN_ON_STARTUP:-true}
       BACKUP_MARKER_FILE: /backups/last_success
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_ALLOW_UNENCRYPTED: ${BACKUP_ALLOW_UNENCRYPTED:-false}
     volumes:
       - backups_prod:/backups
+      - backup_metrics_prod:/var/lib/backup-metrics
     depends_on:
       db:
         condition: service_healthy
+      migration:
+        condition: service_completed_successfully
       minio:
         condition: service_healthy
     healthcheck:
@@ -268,6 +285,48 @@ services:
     networks:
       - backend
 
+  offsite-sync:
+    build:
+      context: .
+      dockerfile: deploy/offsite-sync/Dockerfile
+    container_name: task_manager_offsite_sync_prod
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: ${OFFSITE_SYNC_MEM_LIMIT:-256m}
+    cpus: ${OFFSITE_SYNC_CPUS:-0.50}
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+      - /var/run:rw,noexec,nosuid,nodev,size=4m
+    cap_drop:
+      - ALL
+    environment:
+      HOME: /tmp
+      RCLONE_REMOTE: ${RCLONE_REMOTE:-}
+      BACKUP_OFFSITE_CRON: ${BACKUP_OFFSITE_CRON:-30 2 * * *}
+      BACKUP_OFFSITE_PRUNE_CRON: ${BACKUP_OFFSITE_PRUNE_CRON:-0 4 * * 0}
+      BACKUP_REMOTE_RETENTION_DAYS: ${BACKUP_REMOTE_RETENTION_DAYS:-30}
+      BACKUP_OFFSITE_MAX_AGE_HOURS: ${BACKUP_OFFSITE_MAX_AGE_HOURS:-28}
+      BACKUP_OFFSITE_RUN_ON_STARTUP: ${BACKUP_OFFSITE_RUN_ON_STARTUP:-true}
+      BACKUP_OFFSITE_MARKER_FILE: /var/lib/backup-metrics/last_offsite_success
+    volumes:
+      - backups_prod:/backups:ro
+      - backup_metrics_prod:/var/lib/backup-metrics
+      - ./deploy/offsite-sync/secrets/rclone.conf:/etc/rclone/rclone.conf:ro
+    depends_on:
+      backup:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - offsite_egress
+
 volumes:
   caddy_data:
   caddy_config:
@@ -275,6 +334,7 @@ volumes:
   redisdata_prod:
   miniodata_prod:
   backups_prod:
+  backup_metrics_prod:
 
 networks:
   frontend:
@@ -287,3 +347,5 @@ networks:
   backend:
     driver: bridge
     internal: true
+  offsite_egress:
+    driver: bridge

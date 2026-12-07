@@ -7,25 +7,29 @@ BACKUP_FILE=""
 PG_IMAGE="${PG_IMAGE:-postgres:16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e}"
 DB_USER="${DB_USER:-postgres}"
 DB_NAME="${DB_NAME:-task_manager}"
+BACKUP_AGE_IDENTITY_FILE="${BACKUP_AGE_IDENTITY_FILE:-}"
 DRILL_CONTAINER="task_manager_restore_drill_$$"
+DECRYPTED_FILE=""
 DRY_RUN=false
 
 usage() {
     cat <<EOF
-Usage: $(basename "$0") [--dry-run] [-h|--help] [path/to/backup.dump]
+Usage: $(basename "$0") [--dry-run] [-h|--help] [path/to/backup.dump|.dump.age]
 
 Run an automated PostgreSQL restore drill against a temporary container:
   1. Verify SHA-256 checksum (if <backup>.sha256 exists)
-  2. Start an ephemeral PostgreSQL 16 container
-  3. Restore the dump using pg_restore and measure restore duration (RTO)
-  4. Verify schema_migrations (not dirty), row counts, and foreign-key integrity
-  5. Clean up the temporary container and print PASS or FAIL
+  2. Decrypt .age archive using BACKUP_AGE_IDENTITY_FILE (if encrypted)
+  3. Start an ephemeral PostgreSQL 16 container
+  4. Restore the dump using pg_restore and measure restore duration (RTO)
+  5. Verify schema_migrations (not dirty), row counts, and foreign-key integrity
+  6. Clean up the temporary container and print PASS or FAIL
 
 Environment variables:
-  BACKUP_DIR  Directory searched when no dump path argument is given (default: ./backups)
-  PG_IMAGE    PostgreSQL image for the temporary container
-  DB_USER     PostgreSQL user (default: postgres)
-  DB_NAME     PostgreSQL database (default: task_manager)
+  BACKUP_DIR                Directory searched when no dump path argument is given (default: ./backups)
+  BACKUP_AGE_IDENTITY_FILE  Path to age private identity file (required for .dump.age backups)
+  PG_IMAGE                  PostgreSQL image for the temporary container
+  DB_USER                   PostgreSQL user (default: postgres)
+  DB_NAME                   PostgreSQL database (default: task_manager)
 EOF
 }
 
@@ -53,24 +57,28 @@ done
 
 if [[ -z "$BACKUP_FILE" ]]; then
     if [[ -d "$BACKUP_DIR" ]]; then
-        BACKUP_FILE="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name "*.dump" | sort -r | head -n 1 || true)"
+        BACKUP_FILE="$(find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "*.dump.age" -o -name "*.dump" \) | sort -r | head -n 1 || true)"
     fi
 fi
 
 if [[ "$DRY_RUN" == "true" ]]; then
     echo "[DRY-RUN] Image:      ${PG_IMAGE}"
     echo "[DRY-RUN] Dump file:  ${BACKUP_FILE:-<none found in ${BACKUP_DIR}>}"
+    echo "[DRY-RUN] Encrypted:  $(if [[ "$BACKUP_FILE" == *.age ]]; then echo "yes (requires BACKUP_AGE_IDENTITY_FILE)"; else echo "no"; fi)"
     echo "[DRY-RUN] Container:  ${DRILL_CONTAINER} (ephemeral, auto-removed)"
     exit 0
 fi
 
 if [[ -z "$BACKUP_FILE" || ! -f "$BACKUP_FILE" ]]; then
-    echo "RESULT: FAIL - no backup .dump file found (checked '${BACKUP_FILE:-$BACKUP_DIR}')" >&2
+    echo "RESULT: FAIL - no backup .dump or .dump.age file found (checked '${BACKUP_FILE:-$BACKUP_DIR}')" >&2
     exit 1
 fi
 
 cleanup() {
     docker rm -f "$DRILL_CONTAINER" >/dev/null 2>&1 || true
+    if [[ -n "$DECRYPTED_FILE" && -f "$DECRYPTED_FILE" ]]; then
+        rm -f "$DECRYPTED_FILE"
+    fi
 }
 trap cleanup EXIT
 
@@ -104,6 +112,35 @@ if [[ -f "$CHECKSUM_FILE" ]]; then
     echo "OK"
 else
     echo "[1/4] Skipping checksum (no ${CHECKSUM_FILE} found)"
+fi
+
+# 1b. Decrypt .age archive if encrypted
+RESTORE_SOURCE="$BACKUP_FILE"
+DECRYPT_SECONDS=0
+if [[ "$BACKUP_FILE" == *.age ]]; then
+    echo -n "[1b/4] Decrypting .age backup... "
+    if [[ -z "$BACKUP_AGE_IDENTITY_FILE" || ! -f "$BACKUP_AGE_IDENTITY_FILE" ]]; then
+        echo "FAILED (BACKUP_AGE_IDENTITY_FILE is not set or file not found)" >&2
+        echo "RESULT: FAIL"
+        exit 1
+    fi
+    if ! command -v age >/dev/null 2>&1; then
+        echo "FAILED (age CLI not found in PATH)" >&2
+        echo "RESULT: FAIL"
+        exit 1
+    fi
+    DECRYPT_START="$(date +%s)"
+    DECRYPTED_FILE="$(mktemp "${TMPDIR:-/tmp}/restore_drill_XXXXXX.dump")"
+    age -d -i "$BACKUP_AGE_IDENTITY_FILE" -o "$DECRYPTED_FILE" "$BACKUP_FILE"
+    DECRYPT_END="$(date +%s)"
+    DECRYPT_SECONDS=$((DECRYPT_END - DECRYPT_START))
+    if [[ ! -s "$DECRYPTED_FILE" ]]; then
+        echo "FAILED (decrypted dump is empty)" >&2
+        echo "RESULT: FAIL"
+        exit 1
+    fi
+    RESTORE_SOURCE="$DECRYPTED_FILE"
+    echo "OK (${DECRYPT_SECONDS}s)"
 fi
 
 # 2. Start temporary Postgres container
@@ -141,7 +178,7 @@ docker exec -i -e PGPASSWORD=drill_tmp_password "$DRILL_CONTAINER" pg_restore \
     -d "$DB_NAME" \
     --no-owner \
     --no-privileges \
-    --exit-on-error < "$BACKUP_FILE"
+    --exit-on-error < "$RESTORE_SOURCE"
 RESTORE_END="$(date +%s)"
 RESTORE_SECONDS=$((RESTORE_END - RESTORE_START))
 echo "OK (${RESTORE_SECONDS}s)"
@@ -193,7 +230,8 @@ TOTAL_SECONDS=$((DRILL_END - DRILL_START))
 echo "    Migration version: ${MIGRATION_VERSION} (dirty=false)"
 echo "    Row counts:        ${COUNTS_SUMMARY}"
 echo "    FK integrity:      0 orphan records"
+echo "    Decrypt time:      ${DECRYPT_SECONDS}s"
 echo "    Restore time:      ${RESTORE_SECONDS}s (total drill: ${TOTAL_SECONDS}s)"
 echo "========================================================================"
-echo "RESULT: PASS (restore_seconds=${RESTORE_SECONDS}s, dump_size=${DUMP_SIZE}, commit=${COMMIT_SHA})"
+echo "RESULT: PASS (decrypt_seconds=${DECRYPT_SECONDS}s, restore_seconds=${RESTORE_SECONDS}s, dump_size=${DUMP_SIZE}, commit=${COMMIT_SHA})"
 echo "========================================================================"

@@ -45,3 +45,8 @@ deploy/alertmanager/secrets/*
 !deploy/alertmanager/secrets/.gitkeep
 !deploy/alertmanager/secrets/*.example
 
+# Off-site backup sync runtime secrets
+deploy/offsite-sync/secrets/*
+!deploy/offsite-sync/secrets/.gitkeep
+!deploy/offsite-sync/secrets/*.example
+

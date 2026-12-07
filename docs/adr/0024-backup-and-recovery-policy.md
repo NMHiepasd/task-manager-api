@@ -17,21 +17,21 @@ This ADR defines our **RPO/RTO targets**, **backup scope and cadence**, **out-of
 
 | Metric | Target | Basis / Notes |
 | :--- | :--- | :--- |
-| **RPO (Recovery Point Objective)** | **24 hours** (configurable via `BACKUP_CRON`) | Automated daily backup at `02:00 UTC` (`0 2 * * *`). Can be tightened (e.g., `0 */6 * * *`) if write volume warrants it. |
-| **RTO (Recovery Time Objective)** | **<= 15 minutes** for small-to-medium datasets | Empirically verified at `1s` `pg_restore` (`6s` total drill) on a baseline dump in [`restore-drill-log.md`](../runbooks/restore-drill-log.md); full host recovery depends on off-site download bandwidth and attachment volume size. |
+| **RPO (Recovery Point Objective)** | **24 hours** (configurable via `BACKUP_CRON`) | Automated daily backup at `02:00 UTC` (`0 2 * * *`), followed by off-site sync at `02:30 UTC` (`30 2 * * *`). |
+| **RTO (Recovery Time Objective)** | **Measured: `5s` DB restore (100k+ tasks, `2.6M` `.dump.age`), `3s` MinIO off-site fetch + `< 1s` mirror (13 objects, `17K`)** | Empirically measured via [`restore-from-offsite.sh`](../../scripts/restore-from-offsite.sh) and [`restore-minio-drill.sh`](../../scripts/restore-minio-drill.sh) on commit `e51effb` (`age` decrypt `0s–1s`, off-site DB download `5s` on `320K`), recorded in [`restore-drill-log.md`](../runbooks/restore-drill-log.md). Total end-to-end host recovery scales with off-site download bandwidth and attachment volume size. |
 
 ### 2. Backup Scope, Cadence, and Storage Isolation
 
 | Asset | Mechanism | Frequency | Retention | Storage |
 | :--- | :--- | :--- | :--- | :--- |
-| **PostgreSQL (`task_manager`)** | `pg_dump -Fc` + `.sha256` checksum (`scripts/backup-db.sh`) | Daily (`BACKUP_CRON`) | `BACKUP_RETENTION_COUNT` (default `7`) | `backups_prod:/backups/postgres` |
-| **MinIO (`task-attachments`)** | `mc mirror --overwrite` (`scripts/backup-minio.sh`) | Daily, immediately after DB dump | `BACKUP_RETENTION_COUNT` (default `7`) | `backups_prod:/backups/minio` |
+| **PostgreSQL (`task_manager`)** | `pg_dump -Fc` using read-only role `backup_ro` + `age` encryption (`.dump.age`) + `.sha256` (`scripts/backup-db.sh`) | Daily (`BACKUP_CRON`) | `BACKUP_RETENTION_COUNT` (default `7`) | `backups_prod:/backups/postgres` + off-site `rclone copy` |
+| **MinIO (`task-attachments`)** | `mc mirror --overwrite` (`scripts/backup-minio.sh`) | Daily, immediately after DB dump | `BACKUP_RETENTION_COUNT` (default `7`) | `backups_prod:/backups/minio` + off-site `rclone copy` |
 | **Redis (`redis-queue`)** | AOF (`appendonly yes`, `appendfsync everysec`) | Continuous | Local volume `redisdata_prod` | Not backed up off-site (Postgres `outbox_events` is the durable source of truth for webhooks) |
 | **Redis (`redis-cache`)** | None (`allkeys-lru`, `--save ""`) | — | — | Ephemeral cache-aside; rebuilt automatically |
 
 - **Consistency rule:** The PostgreSQL dump and MinIO snapshot are executed back-to-back in `deploy/backup/run-backup.sh` so `task_attachments` rows and S3 objects stay aligned.
-- **Volume isolation & off-site sync:** Backups are written to `backups_prod`, separate from `pgdata_prod` and `miniodata_prod`. Host-level off-site replication (`rsync` or `rclone`) is required to survive full host/disk loss (see [`backup-restore.md`](../runbooks/backup-restore.md)).
-- **Staleness monitoring:** `deploy/backup/healthcheck.sh` marks the `backup` container `unhealthy` if `/backups/last_success` is missing or older than `BACKUP_MAX_AGE_HOURS` (default `26` hours).
+- **Volume isolation & least-privilege off-site sync:** `backup` runs on `backend` (`internal: true`, no Internet egress) with read-only DB role `backup_ro` and encrypts dumps with `age` (`BACKUP_AGE_RECIPIENT`) before writing to `backups_prod`. A separate `offsite-sync` container runs on `offsite_egress`, mounts `backups_prod` read-only (`:ro`) with no DB/MinIO credentials, and runs `rclone copy` using a read-only `rclone.conf` secret.
+- **Staleness monitoring:** `deploy/backup/healthcheck.sh` marks `backup` `unhealthy` if `/backups/last_success` exceeds `BACKUP_MAX_AGE_HOURS` (`26h`), and `deploy/offsite-sync/healthcheck.sh` marks `offsite-sync` `unhealthy` if `last_offsite_success` exceeds `BACKUP_OFFSITE_MAX_AGE_HOURS` (`28h`). Both export Prometheus metrics (`backup_last_success_timestamp_seconds`, `backup_last_offsite_success_timestamp_seconds`).
 
 ### 3. Cryptographic Secrets & Key Escrow (Critical)
 
@@ -60,13 +60,13 @@ Detailed commands are maintained in [`docs/runbooks/backup-restore.md`](../runbo
 ## Consequences
 
 ### Positive
-- Clear, measurable RPO (`24h`) and RTO (`<= 15m` baseline) backed by automated restore drills.
-- Zero Docker socket exposure in automated backup containers (`deploy/backup/`).
-- Explicit operational boundary for cryptographic keys prevents silent unrecoverable webhook state.
+- Clear, empirically measured RPO (`24h`) and RTO (`5s` DB restore for 100k+ tasks, `3s` MinIO off-site fetch + `< 1s` mirror for 13 objects) backed by automated off-site drills.
+- Least-privilege separation: `backup` has no Docker socket and no Internet egress (uses `backup_ro` + `age` encryption); `offsite-sync` has no DB/MinIO credentials and mounts `/backups:ro`.
+- Explicit operational boundary for cryptographic keys (`age` private identity, `WEBHOOK_ENCRYPTION_KEYS`, `JWT_SECRET`) prevents silent unrecoverable state.
 
 ### Negative / Trade-offs
-- Off-site sync (`rsync`/`rclone`) is operated at the host level rather than inside the Compose stack.
-- Point-in-time recovery (PITR via WAL archiving) is out of scope for single-node v1.2.2; data between daily backups can be lost up to the RPO window.
+- Off-site recovery requires storing the `age` private identity file (`BACKUP_AGE_IDENTITY_FILE`) outside the production host; losing it renders `.dump.age` backups unrecoverable.
+- Point-in-time recovery (PITR via WAL archiving) is out of scope for single-node `v1.2.3`; data between daily backups can be lost up to the RPO window.
 
 ---
 

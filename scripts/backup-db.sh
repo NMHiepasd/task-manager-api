@@ -10,6 +10,9 @@ DB_HOST="${DB_HOST:-}"
 DB_PORT="${DB_PORT:-5432}"
 DB_USER="${DB_USER:-postgres}"
 DB_NAME="${DB_NAME:-task_manager}"
+BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+BACKUP_ALLOW_UNENCRYPTED="${BACKUP_ALLOW_UNENCRYPTED:-false}"
+BACKUP_REQUIRE_ENCRYPTION="${BACKUP_REQUIRE_ENCRYPTION:-false}"
 DRY_RUN=false
 
 usage() {
@@ -32,6 +35,9 @@ Environment variables:
   DB_NAME                 PostgreSQL database (default: task_manager)
   DB_PASSWORD             Password used if PGPASSWORD is unset (never logged)
   CONTAINER_NAME          Docker container name when DB_HOST is empty (default: task_manager_db)
+  BACKUP_AGE_RECIPIENT    age public key (age1...) to encrypt the dump into .dump.age
+  BACKUP_ALLOW_UNENCRYPTED Set true to allow plaintext .dump when BACKUP_AGE_RECIPIENT is empty
+  BACKUP_REQUIRE_ENCRYPTION Set true (or APP_ENV=production) to fail when recipient is missing
 EOF
 }
 
@@ -58,16 +64,37 @@ if ! [[ "$BACKUP_RETENTION_COUNT" =~ ^[1-9][0-9]*$ ]]; then
     exit 1
 fi
 
+if [[ -z "$BACKUP_AGE_RECIPIENT" && "$BACKUP_ALLOW_UNENCRYPTED" != "true" ]]; then
+    if [[ "$BACKUP_REQUIRE_ENCRYPTION" == "true" || "${APP_ENV:-}" == "production" ]]; then
+        echo "Error: BACKUP_AGE_RECIPIENT is required in production unless BACKUP_ALLOW_UNENCRYPTED=true" >&2
+        exit 1
+    fi
+fi
+
+if [[ -n "$BACKUP_AGE_RECIPIENT" && "$DRY_RUN" != "true" ]] && ! command -v age >/dev/null 2>&1; then
+    echo "Error: age CLI not found in PATH but BACKUP_AGE_RECIPIENT is set" >&2
+    exit 1
+fi
+
 TIMESTAMP="$(date -u +"%Y%m%d_%H%M%SZ")"
 BACKUP_BASENAME="${DB_NAME}_backup_${TIMESTAMP}.dump"
 BACKUP_FILE="${BACKUP_DIR}/${BACKUP_BASENAME}"
 TEMP_FILE="${BACKUP_FILE}.tmp"
-CHECKSUM_FILE="${BACKUP_FILE}.sha256"
+ENCRYPTED_BASENAME="${BACKUP_BASENAME}.age"
+ENCRYPTED_FILE="${BACKUP_DIR}/${ENCRYPTED_BASENAME}"
+TEMP_ENCRYPTED_FILE="${ENCRYPTED_FILE}.tmp"
+
+if [[ -n "$BACKUP_AGE_RECIPIENT" ]]; then
+    FINAL_BASENAME="$ENCRYPTED_BASENAME"
+    FINAL_FILE="$ENCRYPTED_FILE"
+else
+    FINAL_BASENAME="$BACKUP_BASENAME"
+    FINAL_FILE="$BACKUP_FILE"
+fi
+CHECKSUM_FILE="${FINAL_FILE}.sha256"
 
 cleanup() {
-    if [[ -f "$TEMP_FILE" ]]; then
-        rm -f "$TEMP_FILE"
-    fi
+    rm -f "$TEMP_FILE" "$TEMP_ENCRYPTED_FILE"
 }
 trap cleanup EXIT
 
@@ -95,7 +122,8 @@ fi
 if [[ "$DRY_RUN" == "true" ]]; then
     echo "[DRY-RUN] Mode:       ${MODE_DESC}"
     echo "[DRY-RUN] Database:   ${DB_NAME} (user: ${DB_USER})"
-    echo "[DRY-RUN] Dump file:  ${BACKUP_FILE}"
+    echo "[DRY-RUN] Encryption: $(if [[ -n "$BACKUP_AGE_RECIPIENT" ]]; then echo "age (enabled)"; else echo "disabled"; fi)"
+    echo "[DRY-RUN] Output:     ${FINAL_FILE}"
     echo "[DRY-RUN] Checksum:   ${CHECKSUM_FILE}"
     echo "[DRY-RUN] Retention:  keep newest ${BACKUP_RETENTION_COUNT} backup(s) in ${BACKUP_DIR}"
     exit 0
@@ -126,12 +154,24 @@ if [[ ! -s "$TEMP_FILE" ]]; then
     exit 1
 fi
 
-mv "$TEMP_FILE" "$BACKUP_FILE"
-compute_sha256 "$BACKUP_DIR" "$BACKUP_BASENAME" "$CHECKSUM_FILE"
+if [[ -n "$BACKUP_AGE_RECIPIENT" ]]; then
+    echo "==> Encrypting dump with age..."
+    age -r "$BACKUP_AGE_RECIPIENT" -o "$TEMP_ENCRYPTED_FILE" "$TEMP_FILE"
+    rm -f "$TEMP_FILE"
+    if [[ ! -s "$TEMP_ENCRYPTED_FILE" ]]; then
+        echo "Error: encrypted backup file is empty; aborting" >&2
+        exit 1
+    fi
+    mv "$TEMP_ENCRYPTED_FILE" "$FINAL_FILE"
+else
+    mv "$TEMP_FILE" "$FINAL_FILE"
+fi
 
-FILE_SIZE="$(du -h "$BACKUP_FILE" | cut -f1)"
+compute_sha256 "$BACKUP_DIR" "$FINAL_BASENAME" "$CHECKSUM_FILE"
+
+FILE_SIZE="$(du -h "$FINAL_FILE" | cut -f1)"
 echo "==> Backup completed successfully!"
-echo "    File:     ${BACKUP_FILE} (${FILE_SIZE})"
+echo "    File:     ${FINAL_FILE} (${FILE_SIZE})"
 echo "    Checksum: ${CHECKSUM_FILE}"
 
 # Prune backups older than the newest BACKUP_RETENTION_COUNT
@@ -143,7 +183,7 @@ while IFS= read -r existing_file; do
         rm -f "$existing_file" "${existing_file}.sha256"
         pruned=$((pruned + 1))
     fi
-done < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "${DB_NAME}_backup_*.dump" | sort -r)
+done < <(find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "${DB_NAME}_backup_*.dump.age" -o -name "${DB_NAME}_backup_*.dump" \) | sort -r)
 
 if (( pruned > 0 )); then
     echo "    Pruned:   ${pruned} old backup(s) (retention: ${BACKUP_RETENTION_COUNT})"

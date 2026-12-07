@@ -4,11 +4,18 @@ set -euo pipefail
 BACKUP_ROOT="${BACKUP_ROOT:-/backups}"
 BACKUP_MARKER_FILE="${BACKUP_MARKER_FILE:-${BACKUP_ROOT}/last_success}"
 TMP_MARKER="${BACKUP_MARKER_FILE}.tmp"
+BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+BACKUP_ALLOW_UNENCRYPTED="${BACKUP_ALLOW_UNENCRYPTED:-false}"
+
+if [[ -z "$BACKUP_AGE_RECIPIENT" && "$BACKUP_ALLOW_UNENCRYPTED" != "true" ]]; then
+    echo "Error: BACKUP_AGE_RECIPIENT must be set for encrypted backups (or set BACKUP_ALLOW_UNENCRYPTED=true to override)" >&2
+    exit 1
+fi
 
 mkdir -p "${BACKUP_ROOT}/postgres" "${BACKUP_ROOT}/minio"
 
 echo "==> [backup] Starting scheduled backup run at $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-BACKUP_DIR="${BACKUP_ROOT}/postgres" /usr/local/bin/backup-db.sh
+BACKUP_DIR="${BACKUP_ROOT}/postgres" BACKUP_REQUIRE_ENCRYPTION="true" /usr/local/bin/backup-db.sh
 BACKUP_DIR="${BACKUP_ROOT}/minio" /usr/local/bin/backup-minio.sh
 
 NOW_EPOCH="$(date +%s)"

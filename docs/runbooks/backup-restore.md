@@ -25,6 +25,9 @@ This runbook documents how to back up and restore the Task Manager API PostgreSQ
 | `DB_NAME` | `task_manager` | PostgreSQL database name |
 | `DB_PASSWORD` / `PGPASSWORD` | *(empty)* | Password for network mode (never printed to logs) |
 | `CONTAINER_NAME` | `task_manager_db` | Target container for `docker exec` mode (e.g. `task_manager_db_prod` in prod) |
+| `BACKUP_AGE_RECIPIENT` | *(empty)* | `age` public key (`age1...`) to encrypt dumps into `.dump.age` |
+| `BACKUP_ALLOW_UNENCRYPTED` | `false` | Allow unencrypted `.dump` when `BACKUP_AGE_RECIPIENT` is empty (unsafe in prod) |
+| `BACKUP_AGE_IDENTITY_FILE` | *(empty)* | Path to `age` private key file used by `restore-drill.sh` to decrypt `.dump.age` |
 
 ### Usage Examples
 
@@ -148,3 +151,100 @@ rsync -avz --delete "${BACKUP_VOL_PATH}/" backupuser@offsite-host:/srv/backups/t
 # Example 2: rclone to encrypted remote object storage
 rclone sync "${BACKUP_VOL_PATH}" remote-crypt:task-manager-backups/
 ```
+
+---
+
+## 6. Backup Encryption (`age`) & Least-Privilege `backup_ro` Role
+
+### Generating & Verifying the `age` Key Pair (Off-Host)
+
+Never store the `age` private key (`AGE-SECRET-KEY-...`) inside the production Compose stack, `.env`, or Git.
+
+1. Generate a key pair on a trusted operator workstation:
+   ```bash
+   age-keygen -o backup-age-key.txt
+   chmod 600 backup-age-key.txt
+   ```
+2. **Verify encryption + decryption immediately** before storing the key offline:
+   ```bash
+   PUBKEY=$(grep '^# public key:' backup-age-key.txt | awk '{print $4}')
+   echo "verify-age-key" | age -r "$PUBKEY" -o /tmp/test.age
+   age -d -i backup-age-key.txt /tmp/test.age
+   rm -f /tmp/test.age
+   ```
+3. Store `backup-age-key.txt` in an offline vault / password manager / hardware backup, and put only the public key (`age1...`) into `BACKUP_AGE_RECIPIENT` in `.env`.
+4. To run a restore drill against an encrypted `.dump.age` file:
+   ```bash
+   BACKUP_AGE_IDENTITY_FILE=/path/to/backup-age-key.txt ./scripts/restore-drill.sh ./backups/task_manager_backup_YYYYMMDD_HHMMSSZ.dump.age
+   ```
+
+### One-Step Off-Site Restore Drill (`scripts/restore-from-offsite.sh`)
+
+To automatically fetch the newest backup from the off-site remote, verify its SHA-256 checksum, decrypt it, and run `restore-drill.sh` against an ephemeral PostgreSQL container:
+
+```bash
+RCLONE_REMOTE=offsite:task-manager-backups \
+BACKUP_AGE_IDENTITY_FILE=/path/to/backup-age-key.txt \
+./scripts/restore-from-offsite.sh
+```
+
+### Provisioning `backup_ro` on an Existing Database
+
+Fresh PostgreSQL volumes provision `backup_ro` automatically via `deploy/postgres/init-backup-role.sh` (mounted at `/docker-entrypoint-initdb.d/01-backup-role.sh`). On an **existing** database volume, run the script once after setting `BACKUP_DB_PASSWORD`:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T -e BACKUP_DB_PASSWORD="<strong-password>" db \
+  bash -s < deploy/postgres/init-backup-role.sh
+```
+
+---
+
+## 7. Full Disaster Recovery on a Fresh Host (Off-Site)
+
+Follow this exact sequence when rebuilding the single-node production stack on a brand-new server:
+
+1. **Stage secrets and encryption key (do not commit):**
+   - Clone the repository and create `.env` from `.env.example` with production secrets (`DB_PASSWORD`, `BACKUP_DB_PASSWORD`, `BACKUP_AGE_RECIPIENT`, `JWT_SECRET`, `REDIS_PASSWORD`, `CACHE_REDIS_PASSWORD`, `S3_SECRET_KEY`, `WEBHOOK_ENCRYPTION_KEYS`, `RCLONE_REMOTE`).
+   - Create `deploy/offsite-sync/secrets/rclone.conf` and `deploy/alertmanager/secrets/slack_webhook_url`.
+   - Copy your offline `age` private key (`backup-age-key.txt`, mode `0600`) to a temporary operator path (e.g. `/root/backup-age-key.txt`). Delete it from the host after recovery completes.
+
+2. **Download, verify, and decrypt the latest PostgreSQL backup:**
+   ```bash
+   mkdir -p /tmp/dr-restore
+   LATEST=$(rclone lsf "${RCLONE_REMOTE}/postgres" --config deploy/offsite-sync/secrets/rclone.conf --files-only | grep -E '\.dump(\.age)?$' | sort -r | head -n 1)
+   rclone copyto "${RCLONE_REMOTE}/postgres/${LATEST}" "/tmp/dr-restore/${LATEST}" --config deploy/offsite-sync/secrets/rclone.conf
+   rclone copyto "${RCLONE_REMOTE}/postgres/${LATEST}.sha256" "/tmp/dr-restore/${LATEST}.sha256" --config deploy/offsite-sync/secrets/rclone.conf
+   (cd /tmp/dr-restore && sha256sum -c "${LATEST}.sha256")
+   age -d -i /root/backup-age-key.txt -o /tmp/dr-restore/restore.dump "/tmp/dr-restore/${LATEST}"
+   ```
+
+3. **Start PostgreSQL and restore the database:**
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d db
+   # Wait until db is healthy, then restore:
+   docker compose -f docker-compose.prod.yml exec -T db pg_restore \
+     -U "${DB_USER:-postgres}" -d "${DB_NAME:-task_manager}" \
+     --clean --if-exists --no-owner --no-privileges --exit-on-error < /tmp/dr-restore/restore.dump
+   # Ensure backup_ro password matches .env:
+   docker compose -f docker-compose.prod.yml exec -T -e BACKUP_DB_PASSWORD="$BACKUP_DB_PASSWORD" db \
+     bash -s < deploy/postgres/init-backup-role.sh
+   ```
+
+4. **Start MinIO and restore attachments:**
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d minio
+   LATEST_MINIO=$(rclone lsf "${RCLONE_REMOTE}/minio" --config deploy/offsite-sync/secrets/rclone.conf --dirs-only | sort -r | head -n 1)
+   rclone copy "${RCLONE_REMOTE}/minio/${LATEST_MINIO}" /tmp/dr-restore/minio --config deploy/offsite-sync/secrets/rclone.conf
+   # Mirror restored files into MinIO bucket (using mc inside the backup container or host mc):
+   docker compose -f docker-compose.prod.yml run --rm --no-deps -v /tmp/dr-restore/minio:/restore:ro backup \
+     sh -c 'mc alias set prod "http://${S3_ENDPOINT}" "${S3_ACCESS_KEY}" "${S3_SECRET_KEY}" && mc mb --ignore-existing "prod/${S3_BUCKET_NAME}" && mc mirror --overwrite /restore "prod/${S3_BUCKET_NAME}"'
+   ```
+
+5. **Bring up the full stack and verify:**
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d
+   docker compose -f docker-compose.prod.yml ps
+   curl -fsS http://localhost/readyz
+   # Remove temporary decrypted dump and private key from the host:
+   rm -rf /tmp/dr-restore /root/backup-age-key.txt
+   ```
