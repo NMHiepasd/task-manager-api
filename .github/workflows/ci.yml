@@ -93,6 +93,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  docs-link-check:
+    name: Docs Link Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4.2.2
+
+      - name: Check local Markdown links
+        run: python3 scripts/check-markdown-links.py --warn-only
+
   test:
     name: Tests & Migrations
     runs-on: ubuntu-latest

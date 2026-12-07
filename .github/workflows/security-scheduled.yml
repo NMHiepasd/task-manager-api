@@ -1,0 +1,76 @@
+name: Scheduled Security Scan
+
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Weekly every Monday at 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  packages: read
+
+jobs:
+  scheduled-security-scan:
+    name: Weekly govulncheck & Trivy Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Go
+        uses: actions/setup-go@v5.3.0
+        with:
+          go-version-file: "go.mod"
+          cache: true
+
+      - name: Run govulncheck
+        id: govulncheck
+        continue-on-error: true
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          govulncheck ./... | tee govulncheck-report.txt
+
+      - name: Run Trivy on latest GHCR main image
+        id: trivy
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository }}:main
+          format: "table"
+          output: "trivy-scheduled-report.txt"
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: "os,library"
+          severity: "CRITICAL,HIGH"
+
+      - name: Upload Security Reports
+        uses: actions/upload-artifact@v4.6.1
+        if: always()
+        with:
+          name: scheduled-security-reports
+          path: |
+            govulncheck-report.txt
+            trivy-scheduled-report.txt
+          retention-days: 30
+
+      - name: Open GitHub Issue on High/Critical Findings
+        if: steps.govulncheck.outcome == 'failure' || steps.trivy.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="[Security] Scheduled scan detected vulnerabilities ($(date -u +%Y-%m-%d))"
+          EXISTING=$(gh issue list --repo "${{ github.repository }}" --state open --search "in:title \"[Security] Scheduled scan detected vulnerabilities\"" --json number --jq 'length')
+          if [ "${EXISTING}" -eq 0 ]; then
+            {
+              echo "Scheduled weekly security scan found vulnerabilities on \`${{ github.repository }}\`."
+              echo ""
+              echo "- **govulncheck outcome:** \`${{ steps.govulncheck.outcome }}\`"
+              echo "- **Trivy (HIGH/CRITICAL) outcome:** \`${{ steps.trivy.outcome }}\`"
+              echo "- **Workflow Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            } > issue-body.md
+            gh issue create --repo "${{ github.repository }}" --title "${TITLE}" --body-file issue-body.md
+          else
+            echo "An open scheduled security issue already exists; skipping duplicate creation."
+          fi
+          exit 1
