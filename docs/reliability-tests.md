@@ -19,4 +19,21 @@ This document records deliberate fault-injection tests executed via [`scripts/ch
 
 ## Recorded Test Runs
 
-*(Run `./scripts/chaos-test.sh` against the production stack and paste the output below.)*
+- **Date (UTC):** `2026-12-07 10:35:33Z`
+- **Commit:** `1b1e731`
+- **Target:** `https://localhost` (`docker-compose.prod.yml`)
+
+```text
+========================================================================
+  TASK MANAGER API - FAULT INJECTION / CHAOS VERIFICATION
+  Date:   2026-12-07 10:35:33Z
+  Commit: 1b1e731
+  Target: https://localhost
+========================================================================
+[1/3] Stopping redis-queue, creating task, and verifying outbox recovery... PASSED (while_down=processing -> recovered=published)
+[2/3] Sending SIGKILL to api right after task creation and verifying recovery... PASSED (task=01a25012-d38b-72f2-be73-cf05e55e4120 -> published, webhook_deliveries=1)
+[3/3] Simulating disk-full on bounded /tmp tmpfs and verifying isolation... PASSED (/app read-only enforced, 64m /tmp cap hit ENOSPC, /readyz=200)
+========================================================================
+  ALL FAULT-INJECTION CHECKS PASSED [3/3] (commit=1b1e731)
+========================================================================
+```
