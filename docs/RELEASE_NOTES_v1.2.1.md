@@ -11,9 +11,9 @@
 Task Manager API **v1.2.1** resolves all pre-release reliability and security findings from `v1.2.0` and delivers complete production readiness:
 
 1. **Zero-Duplicate Multi-Replica Outbox**: Atomic `ClaimOutboxEvents` leasing (`000012_outbox_claim_lease`) with automatic stale-lease reclamation ensures two concurrent API replicas never double-deliver webhook events.
-2. **Anti-Enumeration Account Lockout ([ADR-0022](docs/adr/0022-login-response-and-lockout-abuse.md))**: Windowed failed-login counting with uniform `401 Unauthorized` responses prevents user enumeration while blocking distributed brute-force attacks.
+2. **Anti-Enumeration Account Lockout ([ADR-0022](adr/0022-login-response-and-lockout-abuse.md))**: Windowed failed-login counting with uniform `401 Unauthorized` responses prevents user enumeration while blocking distributed brute-force attacks.
 3. **Key-Ring Webhook Encryption & Rotation**: Named AES-256-GCM key ring (`enc:v1:<keyID>:...`), strict failure on decryption errors (no ciphertext signing fallback), legacy migration CLI, and zero-downtime key rotation.
-4. **Minimal Admin & Auditor RBAC ([ADR-0023](docs/adr/0023-admin-auditor-scope.md))**: CLI admin bootstrapping, atomic role management with last-admin protection, account unlock endpoint, and keyset-paginated `audit_logs` (`000013_audit_logs`).
+4. **Minimal Admin & Auditor RBAC ([ADR-0023](adr/0023-admin-auditor-scope.md))**: CLI admin bootstrapping, atomic role management with last-admin protection, account unlock endpoint, and keyset-paginated `audit_logs` (`000013_audit_logs`).
 
 ---
 
@@ -29,7 +29,7 @@ Task Manager API **v1.2.1** resolves all pre-release reliability and security fi
 - **Webhook Key Ring & Tools**:
   - `WEBHOOK_ENCRYPTION_KEYS` (`id1:<key1>,id2:<key2>`) and `WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID`.
   - `cmd/tools/encrypt-webhook-secrets` (`--dry-run`, `--batch-size`, `--rotate-to <keyID>`).
-  - Key rotation runbook: [`docs/runbooks/webhook-key-rotation.md`](docs/runbooks/webhook-key-rotation.md).
+  - Key rotation runbook: [`docs/runbooks/webhook-key-rotation.md`](runbooks/webhook-key-rotation.md).
 - **Admin Endpoints & Audit Log (`000013_audit_logs`)**:
   - `cmd/tools/create-admin --email <email>` (no password CLI arguments).
   - `PATCH /api/v1/admin/users/:id/role` (`admin` only, last-admin `409 Conflict` guard, revokes all refresh tokens).
@@ -55,4 +55,4 @@ Task Manager API **v1.2.1** resolves all pre-release reliability and security fi
 ## Verification Evidence
 
 - **CI Pipeline**: Lint (`golangci-lint`), Security (`govulncheck`, `gosec`), Secret Scan (`gitleaks`), Unit Tests (`-race`), Migration Up/Down/Up (`000001`–`000013`), and Integration Tests (`-race`) all green on `main`.
-- **Production Smoke Suite**: `11/11 PASSED` on commit `d0a3c78` (`2026-11-29 07:30:41Z`) with `--scale api=2` (see [`docs/smoke-test.md`](docs/smoke-test.md)).
+- **Production Smoke Suite**: `11/11 PASSED` on commit `d0a3c78` (`2026-11-29 07:30:41Z`) with `--scale api=2` (see [`docs/smoke-test.md`](smoke-test.md)).
