@@ -30,8 +30,13 @@ tmp/
 .DS_Store
 Thumbs.db
 
-# Docker volumes
+# Docker volumes & local backup artifacts
 pgdata/
+backups/
+
+# Python cache
+__pycache__/
+*.py[cod]
 
 # Agent internal skills & configurations
 .agents/
