@@ -588,12 +588,12 @@ try {
             $prevEAP = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
-                $latestDumpName = (docker compose -f docker-compose.prod.yml exec -T backup sh -c 'ls -1t /backups/postgres/*.dump 2>/dev/null | head -n 1 | xargs -r basename' 2>$null | Out-String).Trim()
+                $latestDumpName = (docker compose -f docker-compose.prod.yml exec -T backup sh -c 'ls -1t /backups/postgres/*.dump.age /backups/postgres/*.dump 2>/dev/null | head -n 1 | xargs -r basename' 2>$null | Out-String).Trim()
             } finally {
                 $ErrorActionPreference = $prevEAP
             }
             if (-not $latestDumpName) {
-                throw "No .dump file found in backup container /backups/postgres"
+                throw "No .dump or .dump.age file found in backup container /backups/postgres"
             }
 
             $drillDir = Join-Path $TempDir "restore_drill"
@@ -622,6 +622,23 @@ try {
                 }
             }
 
+            $restoreSource = $localDump
+            if ($latestDumpName.EndsWith(".age")) {
+                $idFile = $env:BACKUP_AGE_IDENTITY_FILE
+                if (-not $idFile -or -not (Test-Path $idFile)) {
+                    throw "BACKUP_AGE_IDENTITY_FILE is required to decrypt $latestDumpName during smoke drill"
+                }
+                if (-not (Get-Command age -ErrorAction SilentlyContinue)) {
+                    throw "age CLI is required in PATH to decrypt $latestDumpName"
+                }
+                $decryptedDump = Join-Path $drillDir "decrypted.dump"
+                & age -d -i $idFile -o $decryptedDump $localDump
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path $decryptedDump)) {
+                    throw "Failed decrypting $latestDumpName with age"
+                }
+                $restoreSource = $decryptedDump
+            }
+
             $drillContainer = "task_manager_smoke_restore_drill_$Timestamp"
             $pgImage = "postgres:16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e"
             $dbUser = if ($env:DB_USER) { $env:DB_USER } else { "postgres" }
@@ -647,7 +664,7 @@ try {
                     }
                     if (-not $pgReady) { throw "Timeout waiting for temporary postgres container $drillContainer" }
 
-                    docker cp $localDump "${drillContainer}:/tmp/restore.dump" 2>$null | Out-Null
+                    docker cp $restoreSource "${drillContainer}:/tmp/restore.dump" 2>$null | Out-Null
                     if ($LASTEXITCODE -ne 0) { throw "Failed copying dump into $drillContainer" }
 
                     docker exec -e PGPASSWORD=drill_tmp_password $drillContainer pg_restore -h 127.0.0.1 -U $dbUser -d $dbName --no-owner --no-privileges /tmp/restore.dump 2>&1 | Out-Null
@@ -664,6 +681,19 @@ try {
                 $prevEAP = $ErrorActionPreference
                 $ErrorActionPreference = "Continue"
                 try { docker rm -f $drillContainer 2>$null | Out-Null } finally { $ErrorActionPreference = $prevEAP }
+            }
+            $prevEAP = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $runningOffsite = docker compose -f docker-compose.prod.yml ps --status running offsite-sync -q 2>$null
+                if ($runningOffsite) {
+                    $offsiteMetric = docker compose -f docker-compose.prod.yml exec -T backup wget -qO- "http://localhost:9105/offsite" 2>$null | Out-String
+                    if ($offsiteMetric -notmatch "backup_last_offsite_success_timestamp_seconds") {
+                        throw "offsite-sync is running but backup_last_offsite_success_timestamp_seconds metric is missing"
+                    }
+                }
+            } finally {
+                $ErrorActionPreference = $prevEAP
             }
             Write-Host "PASSED ($latestDumpName restored & verified)" -ForegroundColor Green
         } else {
@@ -701,6 +731,11 @@ try {
             $apiTarget = $targetsJson.data.activeTargets | Where-Object { $_.labels.job -eq "task-manager-api" } | Select-Object -First 1
             if (-not $apiTarget -or $apiTarget.health -ne "up") {
                 throw "Prometheus target task-manager-api is not UP"
+            }
+            $nodeTarget = $targetsJson.data.activeTargets | Where-Object { $_.labels.job -eq "node-exporter" } | Select-Object -First 1
+            $cadvisorTarget = $targetsJson.data.activeTargets | Where-Object { $_.labels.job -eq "cadvisor" } | Select-Object -First 1
+            if (-not $nodeTarget -or $nodeTarget.health -ne "up" -or -not $cadvisorTarget -or $cadvisorTarget.health -ne "up") {
+                throw "Prometheus host/container targets (node-exporter/cadvisor) are not UP"
             }
 
             $alertState = ""
@@ -752,7 +787,19 @@ try {
             if (-not $apiRecovered) {
                 throw "API did not recover /readyz=200 after restart"
             }
-            Write-Host "PASSED (target UP, APIDown=$alertState on stop, /readyz recovered)" -ForegroundColor Green
+            $hasHostRules = $false
+            if ($rulesJson) {
+                foreach ($grp in $rulesJson.data.groups) {
+                    if ($grp.name -eq "task_manager_host_and_container_alerts" -and $grp.rules.Count -ge 9) {
+                        $hasHostRules = $true
+                        break
+                    }
+                }
+            }
+            if (-not $hasHostRules) {
+                throw "Host/container alert rule group task_manager_host_and_container_alerts not loaded"
+            }
+            Write-Host "PASSED (targets UP, host alerts loaded, APIDown=$alertState on stop, /readyz recovered)" -ForegroundColor Green
         } else {
             Write-Host "PASSED (skipped Prometheus/alert check: docker compose prod prometheus not detected)" -ForegroundColor Green
         }

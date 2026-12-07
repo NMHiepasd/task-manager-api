@@ -558,9 +558,9 @@ echo -n "[14/15] Running PostgreSQL backup restore drill... "
 if [ "${SMOKE_SKIP_RESTORE_DRILL:-false}" = "true" ]; then
     echo "PASSED (skipped via SMOKE_SKIP_RESTORE_DRILL=true)"
 elif command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running backup -q 2>/dev/null)" ]; then
-    LATEST_DUMP_NAME=$(docker compose -f docker-compose.prod.yml exec -T backup sh -c 'ls -1t /backups/postgres/*.dump 2>/dev/null | head -n 1 | xargs -r basename' | tr -d '\r')
+    LATEST_DUMP_NAME=$(docker compose -f docker-compose.prod.yml exec -T backup sh -c 'ls -1t /backups/postgres/*.dump.age /backups/postgres/*.dump 2>/dev/null | head -n 1 | xargs -r basename' | tr -d '\r')
     if [ -z "${LATEST_DUMP_NAME}" ]; then
-        echo "FAILED: no .dump file found in backup container /backups/postgres"
+        echo "FAILED: no .dump or .dump.age file found in backup container /backups/postgres"
         exit 1
     fi
     DRILL_DIR="${TEMP_DIR}/restore_drill"
@@ -571,6 +571,12 @@ elif command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compo
         echo "FAILED"
         echo "${DRILL_OUTPUT}"
         exit 1
+    fi
+    if [ -n "$(docker compose -f docker-compose.prod.yml ps --status running offsite-sync -q 2>/dev/null)" ]; then
+        if ! docker compose -f docker-compose.prod.yml exec -T backup wget -qO- "http://localhost:9105/offsite" 2>/dev/null | grep -q 'backup_last_offsite_success_timestamp_seconds'; then
+            echo "FAILED: offsite-sync is running but backup_last_offsite_success_timestamp_seconds metric is missing"
+            exit 1
+        fi
     fi
     echo "PASSED (${LATEST_DUMP_NAME} restored & verified)"
 else
@@ -587,6 +593,10 @@ elif command -v docker >/dev/null 2>&1 && [ -n "$(docker ps --filter 'name=^task
     TARGETS_JSON=$(docker exec task_manager_prometheus_prod wget -qO- "http://localhost:9090/api/v1/targets" 2>/dev/null || true)
     if ! printf '%s' "${TARGETS_JSON}" | grep -q '"job":"task-manager-api"' || ! printf '%s' "${TARGETS_JSON}" | grep -q '"health":"up"'; then
         echo "FAILED: Prometheus target task-manager-api is not UP"
+        exit 1
+    fi
+    if ! printf '%s' "${TARGETS_JSON}" | grep -q '"job":"node-exporter"' || ! printf '%s' "${TARGETS_JSON}" | grep -q '"job":"cadvisor"'; then
+        echo "FAILED: Prometheus host/container targets (node-exporter/cadvisor) are missing"
         exit 1
     fi
 
@@ -631,7 +641,11 @@ elif command -v docker >/dev/null 2>&1 && [ -n "$(docker ps --filter 'name=^task
         echo "FAILED: API did not recover /readyz=200 after restart"
         exit 1
     fi
-    echo "PASSED (target UP, APIDown=${ALERT_STATE} on stop, /readyz recovered)"
+    if ! printf '%s' "${RULES_JSON:-}" | grep -q '"name":"task_manager_host_and_container_alerts"'; then
+        echo "FAILED: host/container alert rule group task_manager_host_and_container_alerts not loaded"
+        exit 1
+    fi
+    echo "PASSED (targets UP, host alerts loaded, APIDown=${ALERT_STATE} on stop, /readyz recovered)"
 else
     echo "PASSED (skipped Prometheus/alert check: docker compose prod prometheus not detected)"
 fi
