@@ -1,6 +1,6 @@
-# Production Readiness Checklist (`v1.2.2`)
+# Production Readiness Checklist (`v1.2.3`)
 
-This checklist tracks single-node production readiness for **Task Manager API `v1.2.2`** against [`docs/improvement-plan-v1.2.2.md`](improvement-plan-v1.2.2.md). Every completed item links to its verification evidence in this repository.
+This checklist tracks single-node production readiness for **Task Manager API `v1.2.3`**. Every completed item links to its verification evidence in this repository.
 
 > **Deployment Scope:** Single-node Docker Compose (`docker-compose.prod.yml` + `docker-compose.monitoring.yml`). See [Known Limitations (Non-HA)](#known-limitations-non-ha) below before deploying.
 
@@ -8,48 +8,51 @@ This checklist tracks single-node production readiness for **Task Manager API `v
 
 ## 1. Queue, Cache & Webhook Reliability
 
-- [x] **Separate Redis Queue & Cache**: `redis-queue` enforces `maxmemory-policy noeviction` and `appendonly yes` (AOF), while `redis-cache` uses `allkeys-lru` with AOF disabled; verified by Smoke Test `[12/15]` in [`docs/smoke-test.md`](smoke-test.md#L78-L120).
-- [x] **Webhook Retention & Delivery Semantics**: Outbox retention reduced to `6h` with atomic `ClaimOutboxEvents` deduplication across 2 API replicas (`--scale api=2`, Smoke Test `[10/15]`) and documented `at-least-once` / `X-Webhook-Id` idempotency in [`docs/webhooks.md`](webhooks.md).
+- [x] **Separate Redis Queue & Cache**: `redis-queue` enforces `maxmemory-policy noeviction` and `appendonly yes` (AOF), while `redis-cache` uses `allkeys-lru` with AOF disabled; verified by Smoke Test `[12/15]` in [`docs/smoke-test.md`](smoke-test.md).
+- [x] **Webhook Delivery & Outbox Retention**: Processed `outbox_events` retain a **7-day** window pruned on a `@every 6h` scheduler cadence (`DeleteOldProcessedOutboxEvents`, [ADR-0025](adr/0025-data-retention-and-account-deletion.md)), paired with atomic `ClaimOutboxEvents` deduplication across 2 API replicas (`--scale api=2`, Smoke Test `[10/15]`) and documented `at-least-once` / `X-Webhook-Id` idempotency in [`docs/webhooks.md`](webhooks.md).
 
 ## 2. Backup & Disaster Recovery
 
-- [x] **Automated Off-Socket Backups**: `backup` container in [`docker-compose.prod.yml`](../docker-compose.prod.yml) runs scheduled PostgreSQL (`pg_dump` + `.sha256`) and MinIO backups without mounting `/var/run/docker.sock`, exposing `last_success` healthcheck and Prometheus `backup_last_success_timestamp_seconds` ([ADR-0024](adr/0024-backup-and-recovery-policy.md), [`docs/runbooks/backup-restore.md`](runbooks/backup-restore.md)).
+- [x] **Backups without Docker socket access (least privilege)**: `backup` container in [`docker-compose.prod.yml`](../docker-compose.prod.yml) runs scheduled PostgreSQL (`pg_dump` via read-only role `backup_ro`) and MinIO backups without mounting `/var/run/docker.sock`, hardened with `read_only: true` and `cap_drop: [ALL]`, exposing `last_success` healthcheck and Prometheus `backup_last_success_timestamp_seconds` ([ADR-0024](adr/0024-backup-and-recovery-policy.md), [`docs/runbooks/backup-restore.md`](runbooks/backup-restore.md)).
+- [x] **Off-site encrypted backups**: `backup` encrypts PostgreSQL dumps client-side with `age` (`BACKUP_AGE_RECIPIENT`) on `backend` (`internal: true`, no Internet egress). A separate least-privilege `offsite-sync` container runs on `offsite_egress`, mounts `/backups` read-only (`:ro`) with no DB/MinIO credentials, and ships encrypted `.dump.age` archives + MinIO snapshots via `rclone copy` using a read-only `rclone.conf` secret, exposing `last_offsite_success` healthcheck and `backup_last_offsite_success_timestamp_seconds`.
 - [x] **Verified Restore Drills**:
-  - Standalone drill: `task_manager_backup_20261129_105721Z.dump` restored in `1s` (`dirty=false`, `0` orphans) on commit `4182767` in [`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md#L29-L33).
-  - Automated smoke drill (`[14/15]`): `task_manager_backup_20261204_034158Z.dump` restored & verified on commit `38e09e4` in [`docs/smoke-test.md`](smoke-test.md#L78-L120).
+  - Baseline standalone drill: `task_manager_backup_20261129_105721Z.dump` restored in `1s` (`dirty=false`, `0` orphans) on commit `4182767` in [`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md#L29-L35).
+  - Off-site DB drills (`scripts/restore-from-offsite.sh` on commit `e51effb`): `320K` `.dump.age` downloaded in `5s`, decrypted in `1s`, restored in `1s`; `100k+` seeded tasks (`2.6M` `.dump.age`) decrypted in `0s`, restored in `5s` (`dirty=false`, `0` orphans) in [`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md#L33-L35).
+  - Off-site MinIO drill (`scripts/restore-minio-drill.sh` on commit `e51effb`): `task-attachments_backup_20261206_152812Z` (`13` objects, `17K`) downloaded in `3s`, mirrored in `0s`, sample SHA-256 verified in [`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md#L61-L82).
+  - Automated smoke drill (`[14/15]`): verified encrypted `.dump.age` restore & `offsite-sync` metric on `v1.2.3-rc` commit `e258f8d` in [`docs/smoke-test.md`](smoke-test.md#L82-L87).
 
 ## 3. Observability & Alerting
 
-- [x] **Production Monitoring Overlay**: [`docker-compose.monitoring.yml`](../docker-compose.monitoring.yml) runs Prometheus (`deploy/prometheus/prometheus.prod.yml`), Alertmanager (`deploy/alertmanager/alertmanager.yml`), Grafana, `postgres-exporter`, and `redis-exporter` on internal networks.
-- [x] **Prometheus Target & Alert Evaluation**: Smoke Test `[15/15]` verified `task-manager-api` target `UP` and `APIDown` entering `pending` when `api` is stopped on commit `38e09e4` ([`docs/smoke-test.md`](smoke-test.md#L78-L120)).
-- [x] **Live Alert Delivery Confirmation (Operator Gate — X5)**: Verified `APIDown` firing and Alertmanager delivery to Discord (`/slack`) with zero errors in [`docs/runbooks/alerts.md`](runbooks/alerts.md#L97-L112).
+- [x] **Production Monitoring Overlay**: [`docker-compose.monitoring.yml`](../docker-compose.monitoring.yml) runs Prometheus (`deploy/prometheus/prometheus.prod.yml`), Alertmanager (`deploy/alertmanager/alertmanager.yml`), Grafana, `postgres-exporter`, `redis-exporter`, `node-exporter`, and `cadvisor` on internal networks, with provisioned `Host & Containers Overview` dashboard (`deploy/grafana/provisioning/dashboards/host-and-containers.json`).
+- [x] **Prometheus Targets & Alert Evaluation**: Smoke Test `[15/15]` verified `task-manager-api`, `node-exporter`, and `cadvisor` targets `UP`, host/container alert rules loaded (`task_manager_host_and_container_alerts`), and `APIDown` entering `pending` when `api` is stopped on commit `e258f8d` ([`docs/smoke-test.md`](smoke-test.md#L82-L87)).
+- [x] **Live Alert Delivery Confirmation**: Verified `APIDown` (`critical`) and simulated `warning` + `critical` host alerts (`TestHostDiskWarning`, `TestHostDiskCritical`) routed via Alertmanager to Discord (`/slack`) with distinct severity formatting in [`docs/runbooks/alerts.md`](runbooks/alerts.md#L160-L176).
 
 ## 4. Container Hardening, Resources & Network Isolation
 
-- [x] **Resource Limits, Log Rotation & Read-Only Rootfs**: [`docker-compose.prod.yml`](../docker-compose.prod.yml) enforces `mem_limit`/`cpus`, `x-logging` (`10m` x `5` files), `cap_drop: [ALL]`, `no-new-privileges:true`, and `read_only: true` on `api` (verified by Smoke Test `[13/15]` in [`docs/smoke-test.md`](smoke-test.md#L78-L120)).
-- [x] **Frontend / Backend Network Segmentation**: Only Caddy exposes `80`/`443` on `frontend`; `db`, `redis-queue`, `redis-cache`, `minio`, and `backup` reside on `backend` (`internal: true`).
+- [x] **Resource Limits, Log Rotation & Read-Only Rootfs**: [`docker-compose.prod.yml`](../docker-compose.prod.yml) enforces `mem_limit`/`cpus`, `x-logging` (`10m` x `5` files), `cap_drop: [ALL]`, `no-new-privileges:true`, and `read_only: true` on `api`, `backup`, and `offsite-sync` (verified by Smoke Test `[13/15]` and cold-start hardening checks).
+- [x] **Network Segmentation**: Only Caddy exposes `80`/`443` on `frontend`; `db`, `redis-queue`, `redis-cache`, `minio`, and `backup` reside on `backend` (`internal: true`); `offsite-sync` is isolated on `offsite_egress` with read-only `/backups` access.
 
 ## 5. Security, RBAC & Data Retention
 
-- [x] **RBAC & Admin Unlock**: Role demotion revokes refresh tokens and invalidates cache immediately; Smoke Test `[8/15]` automatically bootstraps an admin via `/app/create-admin` and verifies lockout (`401`) + unlock (`200`) + relogin (`200`) ([`docs/smoke-test.md`](smoke-test.md#L78-L120)).
-- [x] **Self-Service Account Deletion & Data Export ([ADR-0025](adr/0025-data-retention-and-account-deletion.md))**: `DELETE /api/v1/me` and rate-limited `GET /api/v1/me/export` implemented with integration tests (`TestAccountDeletion_And_Export`).
-- [x] **Security Scans (Candidate Commit `8642e7d`)**: `govulncheck v1.9.0` (`0` vulnerabilities), `gosec` (`0` real vulnerabilities, 8 triaged false positives), `Gitleaks v8.30.1` (`208` commits, `0` leaks), and `Trivy v0.76.2` on `local-image:1.2.2-rc` (`0` Critical/High vulnerabilities) recorded in [`docs/security.md`](security.md#L96-L105).
+- [x] **RBAC & Admin Unlock**: Role demotion revokes refresh tokens and invalidates cache immediately; Smoke Test `[8/15]` automatically bootstraps an admin via `/app/create-admin` and verifies lockout (`401`) + unlock (`200`) + relogin (`200`) ([`docs/smoke-test.md`](smoke-test.md#L82-L87)).
+- [x] **Account Deletion, Owned Projects & Data Retention ([ADR-0025](adr/0025-data-retention-and-account-deletion.md), [ADR-0026](adr/0026-owned-projects-on-account-deletion.md))**: `DELETE /api/v1/me` blocks (`409`) when owning shared projects, soft-deletes solo owned projects, and anonymizes PII; `task:cleanup_retention_data` prunes `webhook_deliveries` (30d), `audit_logs` (90d), and hard-purges expired soft-deleted `tasks`/`projects` (30d) while enqueuing MinIO deletion; storage enqueue failures are logged and metered via `storage_delete_enqueue_failures_total`.
+- [x] **Security Scans (Candidate Commit `e258f8d`)**: `govulncheck` (`0` vulnerabilities), `gosec` via `golangci-lint` (`0` issues), `Gitleaks` (`225` commits, `0` leaks), and `Trivy v0.76.2` on `local-image:1.2.3-rc` / `alpine:3.21.10` (`0` Critical/High vulnerabilities) recorded in [`docs/security.md`](security.md#L96-L103).
 
 ## 6. Performance & End-to-End Verification
 
 - [x] **k6 Load Test (Candidate Commit `34441b5`)**: `p95 = 14.28ms` (threshold `< 200ms`), `p99 = 17.12ms` (`< 500ms`), `98.87 req/s`, `0.00%` errors, `7,093/7,093` checks passed in [`docs/performance.md`](performance.md).
-- [x] **Extended Smoke Suite (Candidate Commit `38e09e4`)**: `15/15 PASSED` with zero skipped steps in [`docs/smoke-test.md`](smoke-test.md#L78-L120).
+- [x] **Extended Smoke Suite (Candidate Commit `e258f8d`)**: `15/15 PASSED` with zero skipped steps in [`docs/smoke-test.md`](smoke-test.md#L82-L87).
 
 ## 7. Release & Registry Gates (Operator Actions)
 
-- [x] **Deprecate GitHub Release `v1.2.0` (Z1)**: Marked GitHub Release `v1.2.0` as pre-release/deprecated (`https://github.com/NMHiepasd/task-manager-api/releases/tag/v1.2.0`) without moving or deleting git tags.
-- [x] **Tag `v1.2.2`, Verify GHCR Image & Publish Release (K4)**: CI green on tag `v1.2.2` (run `47296065879`), `ghcr.io/nmhiepasd/task-manager-api:1.2.2` pulled & running `healthy`, and GitHub Release published (`https://github.com/NMHiepasd/task-manager-api/releases/tag/v1.2.2`).
+- [x] **Deprecate GitHub Release `v1.2.0`**: Marked GitHub Release `v1.2.0` as pre-release/deprecated without moving or deleting git tags.
+- [ ] **Tag `v1.2.3`, Verify GHCR Image & Publish Release (Task D4)**: Pending final `README.md` / `architecture.md` updates and operator release tag.
 
 ---
 
 ## Known Limitations (Non-HA)
 
-This architecture is hardened for **single-node production deployments** only. The following capabilities are intentionally out of scope for `v1.2.2`:
+This architecture is hardened for **single-node production deployments** only. The following capabilities are intentionally out of scope for `v1.2.3`:
 
 - No PostgreSQL replication or automatic failover (single-node Postgres).
 - No Redis Sentinel or Cluster (single-node `redis-queue` and `redis-cache`).
@@ -57,4 +60,4 @@ This architecture is hardened for **single-node production deployments** only. T
 - No Kubernetes manifests or horizontal autoscaling across hosts.
 - No centralized log aggregation (Loki/ELK) or full distributed tracing backend; logs use Docker `json-file` with local rotation.
 - No external KMS integration for encryption keys, MFA, or CAPTCHA.
-- No automated client-side encrypted off-site backup shipping.
+- Off-site backup durability depends on the operator-configured `rclone.conf` remote (with bucket versioning/Object Lock) and off-host safekeeping of the `age` private identity key (`BACKUP_AGE_IDENTITY_FILE`).
