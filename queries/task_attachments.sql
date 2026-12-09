@@ -36,6 +36,8 @@ WHERE user_id = $1;
 SELECT pg_advisory_xact_lock($1);
 
 -- name: ListAttachmentKeysForExpiredTasks :many
+-- soft-delete-ignored(tasks): retention job lists MinIO attachment keys for expired soft-deleted tasks
+-- soft-delete-ignored(projects): retention job lists MinIO attachment keys for tasks in expired soft-deleted projects
 SELECT ta.storage_key
 FROM task_attachments ta
 JOIN tasks t ON t.id = ta.task_id

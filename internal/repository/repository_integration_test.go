@@ -531,6 +531,50 @@ func TestStore_ListTasksDueSoon(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	// Task 4: Due in 2h, but belongs to a soft-deleted project (should NOT be included)
+	deletedProj, err := testStore.CreateProject(ctx, repository.CreateProjectParams{
+		OwnerID:     user.ID,
+		Name:        "Deleted Project",
+		Description: "Deleted Desc",
+	})
+	require.NoError(t, err)
+	taskInDeletedProj, err := testStore.CreateTask(ctx, repository.CreateTaskParams{
+		ProjectID:   pgtype.UUID{Bytes: deletedProj.ID, Valid: true},
+		CreatorID:   user.ID,
+		AssigneeID:  pgtype.UUID{Bytes: user.ID, Valid: true},
+		Title:       "Task in Deleted Project",
+		Description: "Task description",
+		Status:      "todo",
+		Priority:    "high",
+		DueDate:     pgtype.Timestamptz{Time: now.Add(2 * time.Hour), Valid: true},
+	})
+	require.NoError(t, err)
+	require.NoError(t, testStore.SoftDeleteProject(ctx, repository.SoftDeleteProjectParams{
+		ID:      deletedProj.ID,
+		OwnerID: user.ID,
+	}))
+
+	// Task 5: Due in 2h, but recipient user is soft-deleted (should NOT be included)
+	deletedUser, err := testStore.CreateUser(ctx, repository.CreateUserParams{
+		Email:        fmt.Sprintf("duesoon-deleted-%s@example.com", uuid.NewString()),
+		PasswordHash: "hashed-pw",
+		FullName:     "Deleted Recipient",
+		Role:         "user",
+	})
+	require.NoError(t, err)
+	taskForDeletedUser, err := testStore.CreateTask(ctx, repository.CreateTaskParams{
+		ProjectID:   pgtype.UUID{Bytes: project.ID, Valid: true},
+		CreatorID:   user.ID,
+		AssigneeID:  pgtype.UUID{Bytes: deletedUser.ID, Valid: true},
+		Title:       "Task for Deleted User",
+		Description: "Task description",
+		Status:      "todo",
+		Priority:    "high",
+		DueDate:     pgtype.Timestamptz{Time: now.Add(2 * time.Hour), Valid: true},
+	})
+	require.NoError(t, err)
+	require.NoError(t, testStore.SoftDeleteUser(ctx, deletedUser.ID))
+
 	// Query tasks due within next 24 hours
 	threshold := pgtype.Timestamptz{Time: now.Add(24 * time.Hour), Valid: true}
 	dueTasks, err := testStore.ListTasksDueSoon(ctx, repository.ListTasksDueSoonParams{
@@ -541,6 +585,8 @@ func TestStore_ListTasksDueSoon(t *testing.T) {
 
 	var found bool
 	for _, dt := range dueTasks {
+		assert.NotEqual(t, taskInDeletedProj.ID, dt.ID, "Task in soft-deleted project must not be returned")
+		assert.NotEqual(t, taskForDeletedUser.ID, dt.ID, "Task assigned to soft-deleted user must not be returned")
 		if dt.ID == task1.ID {
 			found = true
 			assert.Equal(t, task1.Title, dt.Title)
@@ -585,4 +631,86 @@ func TestStore_DeleteExpiredRefreshTokens(t *testing.T) {
 	// 4. Verify expired token is gone
 	_, err = testStore.GetRefreshTokenByHash(ctx, expiredHash)
 	assert.Error(t, err)
+}
+
+func TestStore_ExportUserComments_ExcludesSoftDeletedTaskAndProject(t *testing.T) {
+	ctx := context.Background()
+	user, err := testStore.CreateUser(ctx, repository.CreateUserParams{
+		Email:        fmt.Sprintf("export-comments-%s@example.com", uuid.NewString()),
+		PasswordHash: "hashed-pw",
+		FullName:     "Export Comments User",
+		Role:         "user",
+	})
+	require.NoError(t, err)
+
+	activeProj, err := testStore.CreateProject(ctx, repository.CreateProjectParams{
+		OwnerID: user.ID,
+		Name:    "Active Project",
+	})
+	require.NoError(t, err)
+
+	deletedProj, err := testStore.CreateProject(ctx, repository.CreateProjectParams{
+		OwnerID: user.ID,
+		Name:    "Deleted Project",
+	})
+	require.NoError(t, err)
+
+	activeTask, err := testStore.CreateTask(ctx, repository.CreateTaskParams{
+		ProjectID: pgtype.UUID{Bytes: activeProj.ID, Valid: true},
+		CreatorID: user.ID,
+		Title:     "Active Task",
+		Status:    "todo",
+		Priority:  "medium",
+	})
+	require.NoError(t, err)
+
+	deletedTask, err := testStore.CreateTask(ctx, repository.CreateTaskParams{
+		ProjectID: pgtype.UUID{Bytes: activeProj.ID, Valid: true},
+		CreatorID: user.ID,
+		Title:     "Deleted Task",
+		Status:    "todo",
+		Priority:  "medium",
+	})
+	require.NoError(t, err)
+
+	taskInDeletedProj, err := testStore.CreateTask(ctx, repository.CreateTaskParams{
+		ProjectID: pgtype.UUID{Bytes: deletedProj.ID, Valid: true},
+		CreatorID: user.ID,
+		Title:     "Task In Deleted Project",
+		Status:    "todo",
+		Priority:  "medium",
+	})
+	require.NoError(t, err)
+
+	activeComment, err := testStore.CreateTaskComment(ctx, repository.CreateTaskCommentParams{
+		TaskID:  activeTask.ID,
+		UserID:  user.ID,
+		Content: "Comment on active task",
+	})
+	require.NoError(t, err)
+
+	_, err = testStore.CreateTaskComment(ctx, repository.CreateTaskCommentParams{
+		TaskID:  deletedTask.ID,
+		UserID:  user.ID,
+		Content: "Comment on deleted task",
+	})
+	require.NoError(t, err)
+
+	_, err = testStore.CreateTaskComment(ctx, repository.CreateTaskCommentParams{
+		TaskID:  taskInDeletedProj.ID,
+		UserID:  user.ID,
+		Content: "Comment on deleted project task",
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, testStore.SoftDeleteTask(ctx, deletedTask.ID))
+	require.NoError(t, testStore.SoftDeleteProject(ctx, repository.SoftDeleteProjectParams{
+		ID:      deletedProj.ID,
+		OwnerID: user.ID,
+	}))
+
+	exported, err := testStore.ExportUserComments(ctx, user.ID)
+	require.NoError(t, err)
+	require.Len(t, exported, 1)
+	assert.Equal(t, activeComment.ID, exported[0].ID)
 }

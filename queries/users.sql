@@ -145,8 +145,13 @@ WHERE deleted_at IS NULL
 ORDER BY created_at DESC;
 
 -- name: ExportUserComments :many
-SELECT *
-FROM task_comments
-WHERE user_id = $1
-ORDER BY created_at DESC;
+-- Policy: exclude comments on soft-deleted tasks or soft-deleted projects to stay consistent with ExportUserTasks and ExportUserProjects.
+SELECT tc.*
+FROM task_comments tc
+JOIN tasks t ON t.id = tc.task_id
+LEFT JOIN projects p ON p.id = t.project_id
+WHERE tc.user_id = $1
+  AND t.deleted_at IS NULL
+  AND (t.project_id IS NULL OR p.deleted_at IS NULL)
+ORDER BY tc.created_at DESC;
 
