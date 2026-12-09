@@ -546,6 +546,14 @@ func (m *mockIdempotencyQuerier) ReclaimStaleOutboxEvents(context.Context, float
 	return 0, nil
 }
 
+func (m *mockIdempotencyQuerier) InsertPendingObjectDeletions(context.Context, []string) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockIdempotencyQuerier) ListAllPendingObjectDeletions(context.Context) ([]repository.PendingObjectDeletion, error) {
+	return nil, nil
+}
+
 func setupIdempotencyTestRouter(mock *mockIdempotencyQuerier, testUserID uuid.UUID, handlerCallCounter *int) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

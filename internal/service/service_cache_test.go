@@ -220,6 +220,14 @@ func (m *mockQuerierWithHooks) ExportUserComments(context.Context, uuid.UUID) ([
 	return nil, nil
 }
 
+func (m *mockQuerierWithHooks) InsertPendingObjectDeletions(context.Context, []string) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockQuerierWithHooks) ListAllPendingObjectDeletions(context.Context) ([]repository.PendingObjectDeletion, error) {
+	return nil, nil
+}
+
 func (m *mockQuerierWithHooks) CreateTag(ctx context.Context, arg repository.CreateTagParams) (repository.Tag, error) {
 	if m.createTagFn != nil {
 		return m.createTagFn(ctx, arg)

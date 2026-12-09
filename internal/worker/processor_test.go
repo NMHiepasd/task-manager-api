@@ -34,6 +34,7 @@ type mockWorkerStore struct {
 	deleteOldProcessedOutboxEventsFn func(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
 	deleteOldWebhookDeliveriesFn     func(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
 	listAttachmentKeysForExpiredFn   func(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
+	insertPendingObjectDeletionsFn   func(ctx context.Context, storageKeys []string) (int64, error)
 	purgeExpiredTasksFn              func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
 	purgeExpiredProjectsFn           func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
 	deleteOldAuditLogsFn             func(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
@@ -120,6 +121,34 @@ func (m *mockWorkerStore) DeleteOldAuditLogs(ctx context.Context, createdAt pgty
 		return m.deleteOldAuditLogsFn(ctx, createdAt)
 	}
 	return 0, nil
+}
+
+type mockTxQuerier struct {
+	repository.Querier
+	store *mockWorkerStore
+}
+
+func (q *mockTxQuerier) ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error) {
+	return q.store.ListAttachmentKeysForExpiredTasks(ctx, deletedAt)
+}
+
+func (q *mockTxQuerier) InsertPendingObjectDeletions(ctx context.Context, storageKeys []string) (int64, error) {
+	if q.store.insertPendingObjectDeletionsFn != nil {
+		return q.store.insertPendingObjectDeletionsFn(ctx, storageKeys)
+	}
+	return int64(len(storageKeys)), nil
+}
+
+func (q *mockTxQuerier) PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
+	return q.store.PurgeExpiredSoftDeletedTasks(ctx, deletedAt)
+}
+
+func (q *mockTxQuerier) PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
+	return q.store.PurgeExpiredSoftDeletedProjects(ctx, deletedAt)
+}
+
+func (m *mockWorkerStore) WithTx(_ context.Context, fn func(q repository.Querier) error) error {
+	return fn(&mockTxQuerier{store: m})
 }
 
 type errTransport struct {

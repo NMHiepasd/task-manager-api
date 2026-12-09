@@ -50,6 +50,7 @@ type TaskStore interface {
 	PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
 	PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
 	DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
+	WithTx(ctx context.Context, fn func(q repository.Querier) error) error
 }
 
 // RedisTaskProcessor implements TaskProcessor using Asynq Server.
@@ -215,22 +216,38 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 		return fmt.Errorf("cleanup old webhook deliveries failed: %w", err)
 	}
 
-	storageKeys, err := p.store.ListAttachmentKeysForExpiredTasks(ctx, cutoff30d)
-	if err != nil {
-		p.log.Error("Failed to list attachment keys for expired soft-deleted tasks", "error", err)
-		return fmt.Errorf("list expired attachment keys failed: %w", err)
-	}
+	var storageKeys []string
+	var tasksPurged, projectsPurged int64
+	if err := p.store.WithTx(ctx, func(q repository.Querier) error {
+		var txErr error
+		storageKeys, txErr = q.ListAttachmentKeysForExpiredTasks(ctx, cutoff30d)
+		if txErr != nil {
+			p.log.Error("Failed to list attachment keys for expired soft-deleted tasks", "error", txErr)
+			return fmt.Errorf("list expired attachment keys failed: %w", txErr)
+		}
 
-	tasksPurged, err := p.store.PurgeExpiredSoftDeletedTasks(ctx, cutoff30d)
-	if err != nil {
-		p.log.Error("Failed to purge expired soft-deleted tasks", "error", err)
-		return fmt.Errorf("purge expired soft-deleted tasks failed: %w", err)
-	}
+		if len(storageKeys) > 0 {
+			if _, txErr = q.InsertPendingObjectDeletions(ctx, storageKeys); txErr != nil {
+				p.log.Error("Failed to persist pending object deletions", "error", txErr)
+				return fmt.Errorf("insert pending object deletions failed: %w", txErr)
+			}
+		}
 
-	projectsPurged, err := p.store.PurgeExpiredSoftDeletedProjects(ctx, cutoff30d)
-	if err != nil {
-		p.log.Error("Failed to purge expired soft-deleted projects", "error", err)
-		return fmt.Errorf("purge expired soft-deleted projects failed: %w", err)
+		tasksPurged, txErr = q.PurgeExpiredSoftDeletedTasks(ctx, cutoff30d)
+		if txErr != nil {
+			p.log.Error("Failed to purge expired soft-deleted tasks", "error", txErr)
+			return fmt.Errorf("purge expired soft-deleted tasks failed: %w", txErr)
+		}
+
+		projectsPurged, txErr = q.PurgeExpiredSoftDeletedProjects(ctx, cutoff30d)
+		if txErr != nil {
+			p.log.Error("Failed to purge expired soft-deleted projects", "error", txErr)
+			return fmt.Errorf("purge expired soft-deleted projects failed: %w", txErr)
+		}
+
+		return nil
+	}); err != nil {
+		return err
 	}
 
 	auditLogsDeleted, err := p.store.DeleteOldAuditLogs(ctx, cutoff90d)

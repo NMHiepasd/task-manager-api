@@ -77,8 +77,10 @@ type Querier interface {
 	GetUserByIDForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	GetWebhookByID(ctx context.Context, id uuid.UUID) (Webhook, error)
 	GetWebhookDeliveryByID(ctx context.Context, id uuid.UUID) (WebhookDelivery, error)
+	InsertPendingObjectDeletions(ctx context.Context, storageKeys []string) (int64, error)
 	ListActiveAdminIDsForUpdate(ctx context.Context) ([]uuid.UUID, error)
 	ListActiveWebhooksForEvent(ctx context.Context, arg ListActiveWebhooksForEventParams) ([]Webhook, error)
+	ListAllPendingObjectDeletions(ctx context.Context) ([]PendingObjectDeletion, error)
 	// soft-delete-ignored(tasks): retention job lists MinIO attachment keys for expired soft-deleted tasks
 	// soft-delete-ignored(projects): retention job lists MinIO attachment keys for tasks in expired soft-deleted projects
 	ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)

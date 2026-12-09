@@ -128,6 +128,14 @@ func (m *mockAdminQuerier) ExportUserComments(context.Context, uuid.UUID) ([]rep
 	return nil, nil
 }
 
+func (m *mockAdminQuerier) InsertPendingObjectDeletions(context.Context, []string) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockAdminQuerier) ListAllPendingObjectDeletions(context.Context) ([]repository.PendingObjectDeletion, error) {
+	return nil, nil
+}
+
 type mockAdminStore struct {
 	*mockAdminQuerier
 }

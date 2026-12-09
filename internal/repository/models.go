@@ -45,6 +45,15 @@ type OutboxEvent struct {
 	LockedAt      pgtype.Timestamptz `json:"locked_at"`
 }
 
+type PendingObjectDeletion struct {
+	ID          uuid.UUID          `json:"id"`
+	StorageKey  string             `json:"storage_key"`
+	Attempts    int32              `json:"attempts"`
+	LastError   pgtype.Text        `json:"last_error"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	NextRetryAt pgtype.Timestamptz `json:"next_retry_at"`
+}
+
 type Project struct {
 	ID          uuid.UUID          `json:"id"`
 	OwnerID     uuid.UUID          `json:"owner_id"`

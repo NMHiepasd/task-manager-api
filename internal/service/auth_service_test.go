@@ -495,6 +495,14 @@ func (m *mockQuerier) ExportUserComments(context.Context, uuid.UUID) ([]reposito
 	return nil, nil
 }
 
+func (m *mockQuerier) InsertPendingObjectDeletions(context.Context, []string) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockQuerier) ListAllPendingObjectDeletions(context.Context) ([]repository.PendingObjectDeletion, error) {
+	return nil, nil
+}
+
 var _ repository.Querier = (*mockQuerier)(nil)
 
 func setupTestAuthService(t *testing.T, mock *mockQuerier) AuthService {
