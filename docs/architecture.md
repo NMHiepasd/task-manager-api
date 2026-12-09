@@ -1,6 +1,6 @@
 # System Architecture
 
-This document illustrates the runtime architecture, network isolation, request lifecycle, and asynchronous webhook delivery pipeline of **Task Manager REST API** for single-node production deployments.
+This document illustrates the runtime architecture, network isolation, request lifecycle, and asynchronous webhook delivery pipeline of **Task Manager REST API** for single-node Docker Compose deployments using production-grade engineering practices.
 
 For the relational database schema, see **[`docs/erd.md`](erd.md)**.
 

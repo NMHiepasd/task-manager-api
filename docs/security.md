@@ -9,7 +9,7 @@ This document details the security architecture, threat model mitigations, and c
 The Task Manager REST API is designed with defense-in-depth security principles across all layers:
 - **Network & Gateway Layer**: OWASP Security Headers (HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy), explicit CORS origin allowlisting (no wildcards), Caddy reverse proxy with automatic HTTPS and HTTP-to-HTTPS redirect, and per-client IP Token Bucket rate limiting.
 - **Transport & Request Pipeline**: Strict 2MB request body ceiling (`http.MaxBytesReader`), request context cancellation deadlines (`30s`), and IETF `Idempotency-Key` concurrency protection.
-- **Authentication & Session Security**: Argon2id password hashing (RFC 9106 params: m=64MB, t=3, p=2), Ed25519/HMAC-SHA256 JWT access tokens (15m TTL), and SHA-256 hashed refresh tokens with automatic token family revocation upon reuse detection.
+- **Authentication & Session Security**: `bcrypt` password hashing (cost 12) with constant-time dummy hash verification, HMAC-SHA256 (`HS256`) JWT access tokens (15m TTL), and SHA-256 hashed refresh tokens with automatic token family revocation upon reuse detection.
 - **Data Layer Isolation & Multi-Tenancy**: PostgreSQL connection pooling with `statement_timeout` (10s), multi-tenant Anti-IDOR scoping (`WHERE id = $1 AND user_id = $2`) returning `404 Not Found`, and project role-based access control (`project_members`).
 - **Egress & Webhook Security**: Safe HTTP client with strict SSRF protection (DNS re-resolution before dial, loopback/private/link-local/CGNAT/IMDS IP range blocking), and HMAC-SHA256 signature verification (`X-Webhook-Signature`).
 - **Configuration Hardening**: Strict environment validation (`APP_ENV` strictly enforced; `GIN_MODE=release` and non-empty `REDIS_PASSWORD` required in production; `RequestTimeout < InProgressLockTTL`), production gating on `/swagger/*` and `/metrics` (returning `403 Forbidden`), and base container images pinned by immutable SHA-256 digests.
@@ -21,7 +21,7 @@ The Task Manager REST API is designed with defense-in-depth security principles 
 | Vulnerability Category | Risk Level | Status | Implemented Protection Mechanisms |
 | :--- | :--- | :--- | :--- |
 | **API1:2023 Broken Object Level Authorization (BOLA / IDOR)** | High | **Protected** | Multi-tenant Anti-IDOR query scoping (`WHERE id = $1 AND user_id = $2`). Project resources (tasks, comments, attachments) enforce project membership and role permissions (`project_members`). Resource lookup failures return RFC 9457 `404 Not Found` (never 403) to prevent resource existence enumeration. |
-| **API2:2023 Broken Authentication** | Critical | **Protected** | Argon2id password hashing (RFC 9106 recommended). Dual-token JWT flow (15m access / 7d refresh). Refresh tokens stored as SHA-256 hashes with automatic token reuse detection revoking all active sessions for the user. |
+| **API2:2023 Broken Authentication** | Critical | **Protected** | `bcrypt` password hashing (cost 12) with constant-time dummy hash verification. Dual-token `HS256` JWT flow (15m access / 7d refresh). Refresh tokens stored as SHA-256 hashes with automatic token reuse detection revoking all active sessions for the user. |
 | **API3:2023 Broken Object Property Level Authorization** | Medium | **Protected** | Strict DTO segregation (`CreateTaskRequest`, `UpdateTaskRequest`). No mass assignment (`c.ShouldBindJSON` strictly bounds permitted fields). Response DTOs strip sensitive database fields; user emails are completely omitted from public/collaborative endpoints (`CommentResponse`) and webhook payloads (`author` and `user_id` preserved). |
 | **API4:2023 Unrestricted Resource Consumption** | High | **Protected** | Strict `MaxBytes(2MB)` payload ceiling. Distributed / In-memory Token Bucket rate limiter on auth routes (5 req/min burst 10) partitioned by client IP. Keyset cursor pagination caps `limit` at 100. Global `TimeoutMiddleware(30s)` and PostgreSQL `statement_timeout(10s)`. |
 | **API5:2023 Broken Function Level Authorization (BFLA)** | High | **Protected** | Role-Based Access Control (`RequireRole("admin")`) for administrative actions. Project-level authorization (`owner`, `editor`, `viewer`); viewers are strictly blocked from mutation endpoints. User identity extracted exclusively from verified cryptographically signed JWT claims, not user-controllable headers. |
@@ -51,7 +51,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     Client->>Auth: POST /api/v1/auth/login
-    Auth->>DB: Query User & Verify Password Hash (Argon2id)
+    Auth->>DB: Query User & Verify Password Hash (bcrypt cost 12)
     Auth->>DB: Store Refresh Token (SHA-256 hashed)
     Auth-->>Client: Access Token (15m) + Refresh Token (7d)
 

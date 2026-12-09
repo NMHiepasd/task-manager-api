@@ -1,8 +1,8 @@
-# Production Readiness Checklist (`v1.2.3`)
+# Production-Grade Readiness Checklist
 
-This checklist tracks single-node production readiness for **Task Manager API `v1.2.3`**. Every completed item links to its verification evidence in this repository.
+This checklist tracks single-node engineering readiness for **Task Manager API**, following production-grade practices verified via local Docker Compose smoke tests and restore drills. Every completed item links to its verification evidence in this repository.
 
-> **Deployment Scope:** Single-node Docker Compose (`docker-compose.prod.yml` + `docker-compose.monitoring.yml`). See [Known Limitations (Non-HA)](#known-limitations-non-ha) below before deploying.
+> **Deployment Scope:** Single-node Docker Compose (`docker-compose.prod.yml` + `docker-compose.monitoring.yml`) verified locally with zero cloud infrastructure cost. See [Known Limitations & Out of Scope by Design](#known-limitations-non-ha) below.
 
 ---
 
@@ -40,24 +40,31 @@ This checklist tracks single-node production readiness for **Task Manager API `v
 
 ## 6. Performance & End-to-End Verification
 
-- [x] **k6 Load Test (Candidate Commit `34441b5`)**: `p95 = 14.28ms` (threshold `< 200ms`), `p99 = 17.12ms` (`< 500ms`), `98.87 req/s`, `0.00%` errors, `7,093/7,093` checks passed in [`docs/performance.md`](performance.md).
+- [x] **k6 Load Test (Candidate Commit `34441b5`)**: `p95 = 14.28ms` (threshold `< 200ms`), `p99 = 17.12ms` (`< 500ms`), `98.87 req/s`, `0.00%` errors, `7,093/7,093` checks passed on local Docker Compose (`11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz`, k6 sharing host CPU with the API container) in [`docs/performance.md`](performance.md).
 - [x] **Extended Smoke Suite (Candidate Commit `e258f8d`)**: `15/15 PASSED` with zero skipped steps in [`docs/smoke-test.md`](smoke-test.md#L82-L87).
 
 ## 7. Release & Registry Gates (Operator Actions)
 
 - [x] **Deprecate GitHub Release `v1.2.0`**: Marked GitHub Release `v1.2.0` as pre-release/deprecated without moving or deleting git tags.
-- [ ] **Tag `v1.2.3`, Verify GHCR Image & Publish Release (Task D4)**: Pending final `README.md` / `architecture.md` updates and operator release tag.
+- [x] **Tag `v1.2.3`, Verify GHCR Image & Publish Release**: Released `v1.2.3`; `v1.2.4` candidate verification is tracked in [`docs/improvement-plan-v1.2.4.md`](improvement-plan-v1.2.4.md).
 
 ---
 
 ## Known Limitations (Non-HA)
 
-This architecture is hardened for **single-node production deployments** only. The following capabilities are intentionally out of scope for `v1.2.3`:
+This architecture follows production-grade practices for **single-node Docker Compose deployments**, verified through local smoke tests and restore drills. The following capabilities are intentionally limited or excluded:
 
 - No PostgreSQL replication or automatic failover (single-node Postgres).
 - No Redis Sentinel or Cluster (single-node `redis-queue` and `redis-cache`).
 - No distributed MinIO cluster (single-node MinIO).
-- No Kubernetes manifests or horizontal autoscaling across hosts.
 - No centralized log aggregation (Loki/ELK) or full distributed tracing backend; logs use Docker `json-file` with local rotation.
 - No external KMS integration for encryption keys, MFA, or CAPTCHA.
 - Off-site backup durability depends on the operator-configured `rclone.conf` remote (with bucket versioning/Object Lock) and off-host safekeeping of the `age` private identity key (`BACKUP_AGE_IDENTITY_FILE`).
+
+### Out of Scope by Design
+
+Aligned with a zero-infrastructure-cost, single-node portfolio design, the following are deliberately omitted:
+
+- **Kubernetes / Multi-Node HA:** Single-node Docker Compose avoids cluster orchestration overhead, distributed consensus complexity, and multi-host cloud costs while keeping operations deterministic.
+- **Multi-Region Disaster Recovery:** Active-active or cross-region failover is excluded; recovery relies on client-side encrypted off-site backups (`age` + `rclone`) and verified local restore drills.
+- **Third-Party Compliance Audits & External Pentesting:** Security assurance relies on automated CI/local scanning (`govulncheck`, `gosec`, `Trivy`, `Gitleaks`), integration tests, and smoke suites rather than paid external penetration tests or formal compliance certifications (SOC 2 / ISO 27001).

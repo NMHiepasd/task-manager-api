@@ -271,7 +271,7 @@ Execution Time: 0.305 ms
 
 ## 9. v1.2.2 Candidate Load Test Comparison (Task K1)
 
-To benchmark the v1.2.2 release candidate (`scripts/k6/load-test.js`) with rate limits raised for load testing:
+To benchmark the v1.2.2 release candidate (`scripts/k6/load-test.js`) locally on an `11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz` host (Docker Compose with `k6` sharing host CPU with the API container and rate limits raised for load testing):
 
 ```powershell
 # Run k6 against local prod API container (with RATE_LIMIT_API_LIMIT=100000 during load test)

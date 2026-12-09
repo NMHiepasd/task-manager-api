@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![OpenAPI 3.0](https://img.shields.io/badge/OpenAPI-3.0%20%2F%20Swagger-green.svg)](docs/swagger/swagger.json)
 
-**Production-hardened, single-node Task Manager REST API in Go** featuring Clean Architecture, PostgreSQL Transactional Outbox webhooks, AES-256-GCM secret encryption, client-side `age`-encrypted off-site backups, and full-stack Prometheus/Grafana observability.
+**Single-node Task Manager REST API in Go following production-grade engineering practices**, featuring Clean Architecture, PostgreSQL Transactional Outbox webhooks, AES-256-GCM secret encryption, client-side `age`-encrypted off-site backups, and full-stack Prometheus/Grafana observability.
 
 ---
 
@@ -15,7 +15,7 @@
 - **Type-safe SQL & Clean Architecture:** Gin + `pgx/v5` + `sqlc` across Handler → Service (`WithTx`) → Repository, returning strict **RFC 9457** `application/problem+json` errors ([ADR-0001](docs/adr/0001-why-gin-sqlc-pgx.md)).
 - **Reliable Event Delivery:** Transactional Outbox (`FOR UPDATE SKIP LOCKED`) + dedicated `redis-queue` (`noeviction` + AOF) + HMAC-SHA256 V2 replay-resistant webhooks with anti-SSRF IP filtering ([ADR-0020](docs/adr/0020-transactional-outbox-pattern.md), [`docs/webhooks.md`](docs/webhooks.md)).
 - **Defense-in-Depth Security:** Anti-IDOR (`404` on unauthorized resources), uniform `401` lockout protection, key-ring AES-256-GCM encryption at rest, and `0` High/Critical findings across `govulncheck`, `gosec`, `Trivy`, and `Gitleaks` ([`docs/security.md`](docs/security.md#L96-L103)).
-- **Measured Performance:** `p95 = 14.28ms` (`< 200ms` threshold) and `p99 = 17.12ms` at `98.87 req/s` with `0.00%` error rate in k6 load testing ([`docs/performance.md`](docs/performance.md)).
+- **Measured Performance:** `p95 = 14.28ms` (`< 200ms` threshold) and `p99 = 17.12ms` at `98.87 req/s` with `0.00%` error rate in local k6 load testing on `11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz` ([`docs/performance.md`](docs/performance.md)).
 - **Least-Privilege Off-Site Backups:** `backup` (`backup_ro` + `age` encryption, no Docker socket, no Internet) + isolated `offsite-sync` (`rclone copy`, `/backups:ro`), empirically verified at **`5s` DB restore** for 100k+ seeded tasks ([`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md#L33-L35)).
 - **Full Single-Node Observability:** Prometheus RED + DB/Redis + `node_exporter` + `cAdvisor` metrics, provisioned Grafana dashboards, and 23 alert rules verified live to Discord/Slack ([`docs/runbooks/alerts.md`](docs/runbooks/alerts.md#L160-L176)).
 
@@ -86,8 +86,8 @@ Full decision records (26 ADRs total) live in [`docs/adr/`](docs/adr):
 | **gosec** | `0` issues (`golangci-lint --enable-only=gosec`) | [`docs/security.md`](docs/security.md#L96-L103) |
 | **Trivy** | `0` High/Critical OS or Go binary CVEs (`alpine:3.21.10`) | [`docs/security.md`](docs/security.md#L96-L103) |
 | **Gitleaks** | `0` secret leaks across `225` commits (`3.04 MB`) | [`docs/security.md`](docs/security.md#L96-L103) |
-| **k6 Load Test** | `p95 = 14.28ms`, `p99 = 17.12ms`, `98.87 req/s`, `0.00%` errors | [`docs/performance.md`](docs/performance.md) |
-| **Prod Smoke Suite** | `15/15 PASSED` (2-replica outbox dedup, `enc:v1:`, restore drill, Prometheus alerts) | [`docs/smoke-test.md`](docs/smoke-test.md#L82-L87) |
+| **k6 Load Test** | `p95 = 14.28ms`, `p99 = 17.12ms`, `98.87 req/s`, `0.00%` errors (local `i5-1135G7 @ 2.40GHz`) | [`docs/performance.md`](docs/performance.md) |
+| **Local Smoke Suite** | `15/15 PASSED` (2-replica outbox dedup, `enc:v1:`, restore drill, Prometheus alerts) | [`docs/smoke-test.md`](docs/smoke-test.md#L82-L87) |
 
 ---
 
@@ -108,18 +108,25 @@ Full decision records (26 ADRs total) live in [`docs/adr/`](docs/adr):
 | **Integration** | `make test-integration` | Real PostgreSQL 16 via Testcontainers (`-tags=integration`) |
 | **Fuzzing** | `make test-fuzz` | Cursor pagination binary decoding robustness |
 | **Contract Fuzz** | `make schemathesis` | OpenAPI 3.0 property-based fuzz testing |
-| **Load & Smoke** | `make load-test` / `scripts/smoke-prod.sh` | k6 throughput/latency & 15-step end-to-end production smoke |
+| **Load & Smoke** | `make load-test` / `scripts/smoke-prod.sh` | k6 throughput/latency & 15-step end-to-end local Docker Compose smoke suite |
 
 ---
 
-## Known Limitations (Single-Node Scope)
+## Known Limitations & Out of Scope by Design
 
-This system is intentionally engineered and verified for **single-node production deployments** ([`docs/production-readiness.md`](docs/production-readiness.md#L58-L70)):
+This system follows production-grade single-node engineering practices and is verified via local Docker Compose smoke tests and restore drills ([`docs/production-readiness.md`](docs/production-readiness.md#L53-L70)):
 
 - No PostgreSQL replication / automatic failover, Redis Sentinel/Cluster, or distributed MinIO.
-- No Kubernetes manifests, multi-region routing, or horizontal autoscaling across hosts.
 - No centralized log aggregation (Loki/ELK) or external KMS/MFA/CAPTCHA; logs use Docker `json-file` rotation.
 - Off-site durability relies on operator-configured remote bucket versioning/Object Lock and off-host storage of the `age` private key (`BACKUP_AGE_IDENTITY_FILE`).
+
+### Out of Scope by Design
+
+Consistent with a zero-infrastructure-cost, single-node portfolio architecture, the following are intentionally excluded:
+
+- **Kubernetes / Multi-Node HA:** Single-node Docker Compose avoids cluster orchestration overhead, distributed consensus complexity, and multi-host cloud costs while keeping operations deterministic.
+- **Multi-Region Disaster Recovery:** Active-active or cross-region replication is omitted; durability relies on encrypted off-site backups (`age` + `rclone`) and verified local restore drills.
+- **Third-Party Compliance Audits & External Pentesting:** Security is verified through automated static/container/secret scanning (`govulncheck`, `gosec`, `Trivy`, `Gitleaks`), integration tests, and smoke checks rather than paid external audits or formal compliance certifications (SOC 2 / ISO 27001).
 
 ---
 

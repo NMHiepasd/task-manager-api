@@ -20,7 +20,7 @@ erDiagram
     USERS {
         uuid id PK "UUID v7"
         varchar email UK "Unique lower(email)"
-        varchar password_hash "Argon2id / bcrypt"
+        varchar password_hash "bcrypt (cost 12)"
         varchar full_name "User name"
         varchar role "user | admin"
         int version "Optimistic lock"

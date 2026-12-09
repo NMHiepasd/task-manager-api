@@ -1,6 +1,6 @@
 # Engineering Notes & Trade-Offs
 
-This note summarizes the key architectural trade-offs behind **Task Manager REST API** and concrete production bugs uncovered during hardening. Every design targets **high reliability on a single node** without premature distributed complexity.
+This note summarizes the key architectural trade-offs behind **Task Manager REST API** and concrete bugs uncovered during local hardening and smoke testing. Every design targets **high reliability on a single node** without premature distributed complexity.
 
 ---
 
