@@ -13,6 +13,7 @@ import (
 	"task-manager-api/internal/config"
 	"task-manager-api/internal/repository"
 	"task-manager-api/pkg/crypto"
+	"task-manager-api/pkg/metrics"
 	"task-manager-api/pkg/storage"
 	"task-manager-api/pkg/webhook"
 	"time"
@@ -35,7 +36,14 @@ type TaskProcessor interface {
 	ProcessDeleteStorageObject(ctx context.Context, task *asynq.Task) error
 	ProcessCleanupOldOutboxEvents(ctx context.Context, task *asynq.Task) error
 	ProcessCleanupRetentionData(ctx context.Context, task *asynq.Task) error
+	ProcessPendingObjectDeletions(ctx context.Context, task *asynq.Task) error
 }
+
+const (
+	// MaxPendingObjectDeletionAttempts bounds retries before a pending object deletion is flagged as stuck.
+	MaxPendingObjectDeletionAttempts int32 = 5
+	pendingObjectDeletionBatchSize   int32 = 100
+)
 
 // TaskStore defines the database access methods required by the background worker.
 type TaskStore interface {
@@ -50,6 +58,10 @@ type TaskStore interface {
 	PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
 	PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
 	DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
+	ClaimPendingObjectDeletions(ctx context.Context, arg repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error)
+	DeletePendingObjectDeletion(ctx context.Context, id uuid.UUID) error
+	MarkPendingObjectDeletionFailed(ctx context.Context, arg repository.MarkPendingObjectDeletionFailedParams) error
+	CountExhaustedPendingObjectDeletions(ctx context.Context, maxAttempts int32) (int64, error)
 	WithTx(ctx context.Context, fn func(q repository.Querier) error) error
 }
 
@@ -60,6 +72,7 @@ type RedisTaskProcessor struct {
 	store                       TaskStore
 	distributor                 TaskDistributor
 	storage                     storage.Client
+	metrics                     *metrics.Metrics
 	log                         *slog.Logger
 	httpClient                  *http.Client
 	webhookKeyRing              *crypto.KeyRing
@@ -141,8 +154,14 @@ func NewRedisTaskProcessor(
 	mux.HandleFunc(TypeDeleteStorageObject, processor.ProcessDeleteStorageObject)
 	mux.HandleFunc(TypeCleanupOldOutboxEvents, processor.ProcessCleanupOldOutboxEvents)
 	mux.HandleFunc(TypeCleanupRetentionData, processor.ProcessCleanupRetentionData)
+	mux.HandleFunc(TypeProcessPendingObjectDeletions, processor.ProcessPendingObjectDeletions)
 
 	return processor
+}
+
+// SetMetrics attaches Prometheus metrics collectors to the task processor.
+func (p *RedisTaskProcessor) SetMetrics(m *metrics.Metrics) {
+	p.metrics = m
 }
 
 // Start launches the worker server in background goroutines.
@@ -256,25 +275,12 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 		return fmt.Errorf("cleanup old audit logs failed: %w", err)
 	}
 
-	enqueuedAttachments := 0
-	if p.distributor != nil {
-		for _, key := range storageKeys {
-			if enqErr := p.distributor.DistributeDeleteStorageObject(ctx, DeleteStorageObjectPayload{
-				StorageKey: key,
-			}); enqErr != nil {
-				p.log.Error("Failed to enqueue storage deletion for purged attachment", "storage_key", key, "error", enqErr)
-				continue
-			}
-			enqueuedAttachments++
-		}
-	}
-
 	p.log.Info("ADR-0025 data retention cleanup completed",
 		"deliveries_deleted", deliveriesDeleted,
 		"tasks_purged", tasksPurged,
 		"projects_purged", projectsPurged,
 		"audit_logs_deleted", auditLogsDeleted,
-		"attachments_enqueued", enqueuedAttachments,
+		"attachments_queued", len(storageKeys),
 	)
 	return nil
 }
@@ -511,4 +517,94 @@ func (p *RedisTaskProcessor) ProcessDeleteStorageObject(ctx context.Context, tas
 
 	p.log.Info("Successfully deleted orphan storage object", "storage_key", payload.StorageKey)
 	return nil
+}
+
+// ProcessPendingObjectDeletions claims due rows from pending_object_deletions,
+// deletes the corresponding MinIO objects, and records retry backoff or exhaustion metrics.
+func (p *RedisTaskProcessor) ProcessPendingObjectDeletions(ctx context.Context, _ *asynq.Task) error {
+	defer p.refreshExhaustedPendingDeletionsMetric(ctx)
+
+	if p.storage == nil {
+		p.log.Error("Storage client is not configured for pending object deletions")
+		return errors.New("storage client not configured on worker processor")
+	}
+
+	items, err := p.store.ClaimPendingObjectDeletions(ctx, repository.ClaimPendingObjectDeletionsParams{
+		MaxAttempts: MaxPendingObjectDeletionAttempts,
+		BatchLimit:  pendingObjectDeletionBatchSize,
+	})
+	if err != nil {
+		p.log.Error("Failed to claim pending object deletions", "error", err)
+		return fmt.Errorf("claim pending object deletions failed: %w", err)
+	}
+
+	for _, item := range items {
+		delErr := p.storage.Delete(ctx, item.StorageKey)
+		if delErr == nil || storage.IsNotFoundError(delErr) {
+			if dbErr := p.store.DeletePendingObjectDeletion(ctx, item.ID); dbErr != nil {
+				p.log.Error("Failed to remove completed pending object deletion row", "id", item.ID, "storage_key", item.StorageKey, "error", dbErr)
+			}
+			continue
+		}
+
+		if p.metrics != nil && p.metrics.PendingObjectDeletionsErrors != nil {
+			p.metrics.PendingObjectDeletionsErrors.Inc()
+		}
+
+		nextRetryAt := time.Now().Add(pendingDeletionBackoff(item.Attempts))
+		if dbErr := p.store.MarkPendingObjectDeletionFailed(ctx, repository.MarkPendingObjectDeletionFailedParams{
+			ID:          item.ID,
+			LastError:   pgtype.Text{String: delErr.Error(), Valid: true},
+			NextRetryAt: pgtype.Timestamptz{Time: nextRetryAt, Valid: true},
+		}); dbErr != nil {
+			p.log.Error("Failed to record pending object deletion retry state", "id", item.ID, "storage_key", item.StorageKey, "error", dbErr)
+			continue
+		}
+
+		nextAttempts := item.Attempts + 1
+		if nextAttempts >= MaxPendingObjectDeletionAttempts {
+			p.log.Error("Pending object deletion exhausted max retries and is stuck",
+				"id", item.ID,
+				"storage_key", item.StorageKey,
+				"attempts", nextAttempts,
+				"error", delErr,
+			)
+		} else {
+			p.log.Warn("Pending object deletion failed, scheduled for retry",
+				"id", item.ID,
+				"storage_key", item.StorageKey,
+				"attempts", nextAttempts,
+				"next_retry_at", nextRetryAt.Format(time.RFC3339),
+				"error", delErr,
+			)
+		}
+	}
+
+	return nil
+}
+
+func (p *RedisTaskProcessor) refreshExhaustedPendingDeletionsMetric(ctx context.Context) {
+	if p.metrics == nil || p.metrics.PendingObjectDeletionsExhausted == nil {
+		return
+	}
+	count, err := p.store.CountExhaustedPendingObjectDeletions(ctx, MaxPendingObjectDeletionAttempts)
+	if err != nil {
+		p.log.Warn("Failed to count exhausted pending object deletions", "error", err)
+		return
+	}
+	p.metrics.PendingObjectDeletionsExhausted.Set(float64(count))
+}
+
+func pendingDeletionBackoff(attempts int32) time.Duration {
+	if attempts < 0 {
+		attempts = 0
+	}
+	if attempts > 5 {
+		attempts = 5
+	}
+	d := time.Minute << uint(attempts) //nolint:gosec // G115: attempts is bounded in [0, 5]
+	if d > time.Hour {
+		return time.Hour
+	}
+	return d
 }

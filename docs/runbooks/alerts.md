@@ -113,6 +113,11 @@ Alertmanager reads the notification webhook URL from a mounted secret file (`/et
 - **Inspect:** Check `api` logs for `"Failed to enqueue asynchronous storage object deletion"` (includes `source`, `storage_key`, `error`) and verify `redis-queue` health.
 - **Remediate:** Restore `redis-queue` availability/memory headroom; manually delete any logged orphaned `storage_key` from MinIO if needed.
 
+### `PendingObjectDeletionsStuck` (`critical`)
+- **Meaning:** `pending_object_deletions_exhausted > 0` for 5m, meaning one or more MinIO object deletions queued during retention cleanup reached the maximum retry limit (`attempts >= 5`).
+- **Inspect:** Query PostgreSQL `SELECT id, storage_key, attempts, last_error, created_at FROM pending_object_deletions WHERE attempts >= 5;` and check MinIO health/permissions.
+- **Remediate:** Fix the underlying MinIO connectivity/permission issue, then either reset `attempts = 0, next_retry_at = NOW()` for automatic worker retry or remove the object manually and delete the row.
+
 ### `HostDiskUsageWarning` (`warning`) & `HostDiskUsageCritical` (`critical`)
 - **Meaning:** Host filesystem usage (including mounts backing `pgdata_prod`, `backups_prod`, and `/var/lib/docker` logs) exceeds 80% for 5m (`warning`) or 90% for 2m (`critical`).
 - **Inspect:**

@@ -554,6 +554,22 @@ func (m *mockIdempotencyQuerier) ListAllPendingObjectDeletions(context.Context) 
 	return nil, nil
 }
 
+func (m *mockIdempotencyQuerier) ClaimPendingObjectDeletions(context.Context, repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error) {
+	return nil, nil
+}
+
+func (m *mockIdempotencyQuerier) DeletePendingObjectDeletion(context.Context, uuid.UUID) error {
+	return nil
+}
+
+func (m *mockIdempotencyQuerier) MarkPendingObjectDeletionFailed(context.Context, repository.MarkPendingObjectDeletionFailedParams) error {
+	return nil
+}
+
+func (m *mockIdempotencyQuerier) CountExhaustedPendingObjectDeletions(context.Context, int32) (int64, error) {
+	return 0, nil
+}
+
 func setupIdempotencyTestRouter(mock *mockIdempotencyQuerier, testUserID uuid.UUID, handlerCallCounter *int) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

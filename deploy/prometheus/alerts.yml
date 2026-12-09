@@ -127,6 +127,15 @@ groups:
           summary: "Failed to enqueue async storage object deletion"
           description: "{{ $value | printf \"%.0f\" }} storage object deletion task(s) failed to enqueue in the last 5m; orphan objects may remain in MinIO."
 
+      - alert: PendingObjectDeletionsStuck
+        expr: pending_object_deletions_exhausted > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pending MinIO object deletions exhausted max retries"
+          description: "{{ $value | printf \"%.0f\" }} row(s) in pending_object_deletions reached max retry attempts and require operator inspection."
+
   - name: task_manager_host_and_container_alerts
     rules:
       - alert: HostDiskUsageWarning

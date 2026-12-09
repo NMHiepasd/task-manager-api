@@ -8,28 +8,32 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"task-manager-api/internal/config"
+	"task-manager-api/internal/repository"
+	"task-manager-api/internal/worker"
+	"task-manager-api/pkg/metrics"
+	"task-manager-api/pkg/storage"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"task-manager-api/internal/config"
-	"task-manager-api/internal/repository"
-	"task-manager-api/internal/worker"
 )
 
-type failingStorageDistributor struct {
-	worker.TaskDistributor
-	err   error
-	calls int
+type stubStorageClient struct {
+	storage.Client
+	deleteFn func(ctx context.Context, objectKey string) error
 }
 
-func (f *failingStorageDistributor) DistributeDeleteStorageObject(_ context.Context, _ worker.DeleteStorageObjectPayload, _ ...asynq.Option) error {
-	f.calls++
-	return f.err
+func (s *stubStorageClient) Delete(ctx context.Context, objectKey string) error {
+	if s.deleteFn != nil {
+		return s.deleteFn(ctx, objectKey)
+	}
+	return nil
 }
 
 func TestIntegration_ProcessCleanupRetentionData_PersistsPendingDeletionsOnEnqueueError(t *testing.T) {
@@ -119,19 +123,17 @@ func TestIntegration_ProcessCleanupRetentionData_PersistsPendingDeletionsOnEnque
 	_, err = pool.Exec(ctx, `UPDATE projects SET deleted_at = NOW() - INTERVAL '40 days' WHERE id = $1`, expiredProj.ID)
 	require.NoError(t, err)
 
-	dist := &failingStorageDistributor{err: errors.New("redis connection refused")}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	processor := worker.NewRedisTaskProcessor(
 		asynq.RedisClientOpt{Addr: "127.0.0.1:6379"},
 		&config.Config{},
 		store,
-		dist,
+		nil,
 		log,
 	)
 
 	err = processor.ProcessCleanupRetentionData(ctx, worker.NewCleanupRetentionDataTask())
 	require.NoError(t, err)
-	assert.Equal(t, 2, dist.calls, "expected Redis enqueue attempt for both purged attachment keys")
 
 	pending, err := store.ListAllPendingObjectDeletions(ctx)
 	require.NoError(t, err)
@@ -154,4 +156,73 @@ func TestIntegration_ProcessCleanupRetentionData_PersistsPendingDeletionsOnEnque
 	err = pool.QueryRow(ctx, `SELECT COUNT(*) FROM projects WHERE id = $1`, expiredProj.ID).Scan(&remainingProj)
 	require.NoError(t, err)
 	assert.Equal(t, 0, remainingProj, "expired project must be purged")
+}
+
+func TestIntegration_ProcessPendingObjectDeletions_RetryAndMaxAttempts(t *testing.T) {
+	ctx := context.Background()
+	store, pool := setupRelayIntegrationDB(t)
+
+	_, err := store.InsertPendingObjectDeletions(ctx, []string{"tasks/ok.png", "tasks/stuck.png"})
+	require.NoError(t, err)
+
+	var deleteCalls int
+	st := &stubStorageClient{
+		deleteFn: func(_ context.Context, key string) error {
+			deleteCalls++
+			if key == "tasks/stuck.png" {
+				return errors.New("minio unavailable")
+			}
+			return nil
+		},
+	}
+
+	appMetrics := metrics.NewMetrics()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	processor := worker.NewRedisTaskProcessor(
+		asynq.RedisClientOpt{Addr: "127.0.0.1:6379"},
+		&config.Config{},
+		store,
+		nil,
+		log,
+		st,
+	)
+	processor.SetMetrics(appMetrics)
+
+	// Attempt 1: tasks/ok.png is deleted, tasks/stuck.png fails (attempts=1, next_retry_at in future).
+	require.NoError(t, processor.ProcessPendingObjectDeletions(ctx, worker.NewProcessPendingObjectDeletionsTask()))
+	assert.Equal(t, 2, deleteCalls)
+
+	rows, err := store.ListAllPendingObjectDeletions(ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "tasks/stuck.png", rows[0].StorageKey)
+	assert.Equal(t, int32(1), rows[0].Attempts)
+	assert.Equal(t, "minio unavailable", rows[0].LastError.String)
+	assert.True(t, rows[0].NextRetryAt.Time.After(time.Now().Add(-time.Second)))
+	assert.Equal(t, float64(0), testutil.ToFloat64(appMetrics.PendingObjectDeletionsExhausted))
+
+	// Immediate re-run must skip tasks/stuck.png because next_retry_at is in the future.
+	require.NoError(t, processor.ProcessPendingObjectDeletions(ctx, worker.NewProcessPendingObjectDeletionsTask()))
+	assert.Equal(t, 2, deleteCalls)
+
+	// Advance retry schedule through attempts 2..5.
+	for attempt := 2; attempt <= int(worker.MaxPendingObjectDeletionAttempts); attempt++ {
+		_, err = pool.Exec(ctx, `UPDATE pending_object_deletions SET next_retry_at = NOW() - INTERVAL '1 second' WHERE storage_key = 'tasks/stuck.png'`)
+		require.NoError(t, err)
+		require.NoError(t, processor.ProcessPendingObjectDeletions(ctx, worker.NewProcessPendingObjectDeletionsTask()))
+	}
+
+	rows, err = store.ListAllPendingObjectDeletions(ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, worker.MaxPendingObjectDeletionAttempts, rows[0].Attempts)
+	assert.Equal(t, float64(1), testutil.ToFloat64(appMetrics.PendingObjectDeletionsExhausted))
+	assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.PendingObjectDeletionsErrors))
+
+	// Even if next_retry_at is in the past, exhausted rows must not be claimed again.
+	callsBefore := deleteCalls
+	_, err = pool.Exec(ctx, `UPDATE pending_object_deletions SET next_retry_at = NOW() - INTERVAL '1 second' WHERE storage_key = 'tasks/stuck.png'`)
+	require.NoError(t, err)
+	require.NoError(t, processor.ProcessPendingObjectDeletions(ctx, worker.NewProcessPendingObjectDeletionsTask()))
+	assert.Equal(t, callsBefore, deleteCalls)
 }

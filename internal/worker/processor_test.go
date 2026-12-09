@@ -11,6 +11,7 @@ import (
 	"strings"
 	"task-manager-api/internal/repository"
 	"task-manager-api/pkg/crypto"
+	"task-manager-api/pkg/metrics"
 	"task-manager-api/pkg/storage"
 	"task-manager-api/pkg/webhook"
 	"testing"
@@ -20,24 +21,29 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // mockWorkerStore mocks TaskStore for background worker tests
 type mockWorkerStore struct {
-	deleteExpiredTokensFn            func(ctx context.Context) error
-	deleteOldIdempotencyKeysFn       func(ctx context.Context, cutoff pgtype.Timestamptz) error
-	listTasksDueSoonFn               func(ctx context.Context, arg repository.ListTasksDueSoonParams) ([]repository.ListTasksDueSoonRow, error)
-	createWebhookDeliveryFn          func(ctx context.Context, arg repository.CreateWebhookDeliveryParams) (repository.WebhookDelivery, error)
-	getWebhookByIDFn                 func(ctx context.Context, id uuid.UUID) (repository.Webhook, error)
-	deleteOldProcessedOutboxEventsFn func(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
-	deleteOldWebhookDeliveriesFn     func(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
-	listAttachmentKeysForExpiredFn   func(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
-	insertPendingObjectDeletionsFn   func(ctx context.Context, storageKeys []string) (int64, error)
-	purgeExpiredTasksFn              func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
-	purgeExpiredProjectsFn           func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
-	deleteOldAuditLogsFn             func(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
+	deleteExpiredTokensFn             func(ctx context.Context) error
+	deleteOldIdempotencyKeysFn        func(ctx context.Context, cutoff pgtype.Timestamptz) error
+	listTasksDueSoonFn                func(ctx context.Context, arg repository.ListTasksDueSoonParams) ([]repository.ListTasksDueSoonRow, error)
+	createWebhookDeliveryFn           func(ctx context.Context, arg repository.CreateWebhookDeliveryParams) (repository.WebhookDelivery, error)
+	getWebhookByIDFn                  func(ctx context.Context, id uuid.UUID) (repository.Webhook, error)
+	deleteOldProcessedOutboxEventsFn  func(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
+	deleteOldWebhookDeliveriesFn      func(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
+	listAttachmentKeysForExpiredFn    func(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
+	insertPendingObjectDeletionsFn    func(ctx context.Context, storageKeys []string) (int64, error)
+	purgeExpiredTasksFn               func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	purgeExpiredProjectsFn            func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	deleteOldAuditLogsFn              func(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
+	claimPendingObjectDeletionsFn     func(ctx context.Context, arg repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error)
+	deletePendingObjectDeletionFn     func(ctx context.Context, id uuid.UUID) error
+	markPendingObjectDeletionFailedFn func(ctx context.Context, arg repository.MarkPendingObjectDeletionFailedParams) error
+	countExhaustedPendingObjectDelFn  func(ctx context.Context, maxAttempts int32) (int64, error)
 }
 
 func (m *mockWorkerStore) DeleteExpiredRefreshTokens(ctx context.Context) error {
@@ -149,6 +155,34 @@ func (q *mockTxQuerier) PurgeExpiredSoftDeletedProjects(ctx context.Context, del
 
 func (m *mockWorkerStore) WithTx(_ context.Context, fn func(q repository.Querier) error) error {
 	return fn(&mockTxQuerier{store: m})
+}
+
+func (m *mockWorkerStore) ClaimPendingObjectDeletions(ctx context.Context, arg repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error) {
+	if m.claimPendingObjectDeletionsFn != nil {
+		return m.claimPendingObjectDeletionsFn(ctx, arg)
+	}
+	return nil, nil
+}
+
+func (m *mockWorkerStore) DeletePendingObjectDeletion(ctx context.Context, id uuid.UUID) error {
+	if m.deletePendingObjectDeletionFn != nil {
+		return m.deletePendingObjectDeletionFn(ctx, id)
+	}
+	return nil
+}
+
+func (m *mockWorkerStore) MarkPendingObjectDeletionFailed(ctx context.Context, arg repository.MarkPendingObjectDeletionFailedParams) error {
+	if m.markPendingObjectDeletionFailedFn != nil {
+		return m.markPendingObjectDeletionFailedFn(ctx, arg)
+	}
+	return nil
+}
+
+func (m *mockWorkerStore) CountExhaustedPendingObjectDeletions(ctx context.Context, maxAttempts int32) (int64, error) {
+	if m.countExhaustedPendingObjectDelFn != nil {
+		return m.countExhaustedPendingObjectDelFn(ctx, maxAttempts)
+	}
+	return 0, nil
 }
 
 type errTransport struct {
@@ -1138,11 +1172,12 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 	t.Parallel()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	t.Run("Success_EnqueuesPurgedAttachments", func(t *testing.T) {
+	t.Run("Success_PersistsPendingObjectDeletions", func(t *testing.T) {
 		t.Parallel()
 		expected30d := time.Now().Add(-30 * 24 * time.Hour)
 		expected90d := time.Now().Add(-90 * 24 * time.Hour)
 
+		var persistedKeys []string
 		store := &mockWorkerStore{
 			deleteOldWebhookDeliveriesFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
 				assert.True(t, cutoff.Valid)
@@ -1152,6 +1187,10 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 			listAttachmentKeysForExpiredFn: func(_ context.Context, cutoff pgtype.Timestamptz) ([]string, error) {
 				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
 				return []string{"tasks/1/a.txt", "tasks/2/b.png"}, nil
+			},
+			insertPendingObjectDeletionsFn: func(_ context.Context, keys []string) (int64, error) {
+				persistedKeys = append(persistedKeys, keys...)
+				return int64(len(keys)), nil
 			},
 			purgeExpiredTasksFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
 				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
@@ -1167,12 +1206,10 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 				return 20, nil
 			},
 		}
-		dist := &mockRetentionDistributor{}
 
 		processor := &RedisTaskProcessor{
-			store:       store,
-			distributor: dist,
-			log:         log,
+			store: store,
+			log:   log,
 		}
 
 		task := NewCleanupRetentionDataTask()
@@ -1181,7 +1218,7 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 
 		err := processor.ProcessCleanupRetentionData(context.Background(), task)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"tasks/1/a.txt", "tasks/2/b.png"}, dist.deletedKeys)
+		assert.Equal(t, []string{"tasks/1/a.txt", "tasks/2/b.png"}, persistedKeys)
 	})
 
 	t.Run("StoreError_Propagates", func(t *testing.T) {
@@ -1201,4 +1238,70 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cleanup old webhook deliveries failed")
 	})
+}
+
+func TestRedisTaskProcessor_ProcessPendingObjectDeletions(t *testing.T) {
+	t.Parallel()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	idOK := uuid.New()
+	idNotFound := uuid.New()
+	idErr := uuid.New()
+
+	var deletedIDs []uuid.UUID
+	var failedParams []repository.MarkPendingObjectDeletionFailedParams
+
+	store := &mockWorkerStore{
+		claimPendingObjectDeletionsFn: func(_ context.Context, arg repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error) {
+			assert.Equal(t, MaxPendingObjectDeletionAttempts, arg.MaxAttempts)
+			return []repository.PendingObjectDeletion{
+				{ID: idOK, StorageKey: "tasks/ok.png", Attempts: 0},
+				{ID: idNotFound, StorageKey: "tasks/missing.png", Attempts: 1},
+				{ID: idErr, StorageKey: "tasks/fail.png", Attempts: 4},
+			}, nil
+		},
+		deletePendingObjectDeletionFn: func(_ context.Context, id uuid.UUID) error {
+			deletedIDs = append(deletedIDs, id)
+			return nil
+		},
+		markPendingObjectDeletionFailedFn: func(_ context.Context, arg repository.MarkPendingObjectDeletionFailedParams) error {
+			failedParams = append(failedParams, arg)
+			return nil
+		},
+		countExhaustedPendingObjectDelFn: func(_ context.Context, maxAttempts int32) (int64, error) {
+			assert.Equal(t, MaxPendingObjectDeletionAttempts, maxAttempts)
+			return 1, nil
+		},
+	}
+
+	st := &mockWorkerStorageClient{
+		deleteFn: func(_ context.Context, key string) error {
+			switch key {
+			case "tasks/missing.png":
+				return storage.ErrObjectNotFound
+			case "tasks/fail.png":
+				return errors.New("minio connection refused")
+			default:
+				return nil
+			}
+		},
+	}
+
+	appMetrics := metrics.NewMetrics()
+	processor := &RedisTaskProcessor{
+		store:   store,
+		storage: st,
+		metrics: appMetrics,
+		log:     log,
+	}
+
+	err := processor.ProcessPendingObjectDeletions(context.Background(), NewProcessPendingObjectDeletionsTask())
+	require.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{idOK, idNotFound}, deletedIDs)
+	require.Len(t, failedParams, 1)
+	assert.Equal(t, idErr, failedParams[0].ID)
+	assert.Equal(t, "minio connection refused", failedParams[0].LastError.String)
+	assert.True(t, failedParams[0].NextRetryAt.Time.After(time.Now()))
+	assert.Equal(t, float64(1), testutil.ToFloat64(appMetrics.PendingObjectDeletionsErrors))
+	assert.Equal(t, float64(1), testutil.ToFloat64(appMetrics.PendingObjectDeletionsExhausted))
 }

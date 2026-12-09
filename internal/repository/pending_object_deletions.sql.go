@@ -7,7 +7,80 @@ package repository
 
 import (
 	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const claimPendingObjectDeletions = `-- name: ClaimPendingObjectDeletions :many
+UPDATE pending_object_deletions
+SET next_retry_at = CURRENT_TIMESTAMP + INTERVAL '5 minutes'
+WHERE id IN (
+    SELECT p.id
+    FROM pending_object_deletions p
+    WHERE p.attempts < $1
+      AND p.next_retry_at <= CURRENT_TIMESTAMP
+    ORDER BY p.next_retry_at ASC, p.created_at ASC
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id, storage_key, attempts, last_error, created_at, next_retry_at
+`
+
+type ClaimPendingObjectDeletionsParams struct {
+	MaxAttempts int32 `json:"max_attempts"`
+	BatchLimit  int32 `json:"batch_limit"`
+}
+
+func (q *Queries) ClaimPendingObjectDeletions(ctx context.Context, arg ClaimPendingObjectDeletionsParams) ([]PendingObjectDeletion, error) {
+	rows, err := q.db.Query(ctx, claimPendingObjectDeletions, arg.MaxAttempts, arg.BatchLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PendingObjectDeletion{}
+	for rows.Next() {
+		var i PendingObjectDeletion
+		if err := rows.Scan(
+			&i.ID,
+			&i.StorageKey,
+			&i.Attempts,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.NextRetryAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const countExhaustedPendingObjectDeletions = `-- name: CountExhaustedPendingObjectDeletions :one
+SELECT COUNT(*)::bigint
+FROM pending_object_deletions
+WHERE attempts >= $1
+`
+
+func (q *Queries) CountExhaustedPendingObjectDeletions(ctx context.Context, maxAttempts int32) (int64, error) {
+	row := q.db.QueryRow(ctx, countExhaustedPendingObjectDeletions, maxAttempts)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const deletePendingObjectDeletion = `-- name: DeletePendingObjectDeletion :exec
+DELETE FROM pending_object_deletions
+WHERE id = $1
+`
+
+func (q *Queries) DeletePendingObjectDeletion(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePendingObjectDeletion, id)
+	return err
+}
 
 const insertPendingObjectDeletions = `-- name: InsertPendingObjectDeletions :execrows
 INSERT INTO pending_object_deletions (storage_key)
@@ -54,4 +127,23 @@ func (q *Queries) ListAllPendingObjectDeletions(ctx context.Context) ([]PendingO
 		return nil, err
 	}
 	return items, nil
+}
+
+const markPendingObjectDeletionFailed = `-- name: MarkPendingObjectDeletionFailed :exec
+UPDATE pending_object_deletions
+SET attempts = attempts + 1,
+    last_error = $2,
+    next_retry_at = $3
+WHERE id = $1
+`
+
+type MarkPendingObjectDeletionFailedParams struct {
+	ID          uuid.UUID          `json:"id"`
+	LastError   pgtype.Text        `json:"last_error"`
+	NextRetryAt pgtype.Timestamptz `json:"next_retry_at"`
+}
+
+func (q *Queries) MarkPendingObjectDeletionFailed(ctx context.Context, arg MarkPendingObjectDeletionFailedParams) error {
+	_, err := q.db.Exec(ctx, markPendingObjectDeletionFailed, arg.ID, arg.LastError, arg.NextRetryAt)
+	return err
 }

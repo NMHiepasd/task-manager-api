@@ -193,6 +193,7 @@ func main() {
 			}()
 
 			processor := worker.NewRedisTaskProcessor(redisOpt, cfg, store, distributor, log, storageClient)
+			processor.SetMetrics(appMetrics)
 			if err := processor.Start(); err != nil {
 				log.Error("Failed to start background task processor", "error", err)
 			} else {

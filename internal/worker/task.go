@@ -28,6 +28,7 @@ const (
 	TypeDeleteStorageObject           = "storage:delete_object"
 	TypeCleanupOldOutboxEvents        = "task:cleanup_old_outbox_events"
 	TypeCleanupRetentionData          = "task:cleanup_retention_data"
+	TypeProcessPendingObjectDeletions = "storage:process_pending_deletions"
 )
 
 // DeleteStorageObjectPayload defines the payload for asynchronous orphan object cleanup.
@@ -103,4 +104,9 @@ func NewCleanupOldOutboxEventsTask() *asynq.Task {
 // NewCleanupRetentionDataTask creates an Asynq task to prune old webhook deliveries, audit logs, and expired soft-deleted tasks/projects per ADR-0025.
 func NewCleanupRetentionDataTask() *asynq.Task {
 	return asynq.NewTask(TypeCleanupRetentionData, nil, asynq.Queue(QueueLow), asynq.MaxRetry(3))
+}
+
+// NewProcessPendingObjectDeletionsTask creates an Asynq task to process queued MinIO object deletions from pending_object_deletions.
+func NewProcessPendingObjectDeletionsTask() *asynq.Task {
+	return asynq.NewTask(TypeProcessPendingObjectDeletions, nil, asynq.Queue(QueueLow), asynq.MaxRetry(3))
 }

@@ -136,6 +136,22 @@ func (m *mockAdminQuerier) ListAllPendingObjectDeletions(context.Context) ([]rep
 	return nil, nil
 }
 
+func (m *mockAdminQuerier) ClaimPendingObjectDeletions(context.Context, repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error) {
+	return nil, nil
+}
+
+func (m *mockAdminQuerier) DeletePendingObjectDeletion(context.Context, uuid.UUID) error {
+	return nil
+}
+
+func (m *mockAdminQuerier) MarkPendingObjectDeletionFailed(context.Context, repository.MarkPendingObjectDeletionFailedParams) error {
+	return nil
+}
+
+func (m *mockAdminQuerier) CountExhaustedPendingObjectDeletions(context.Context, int32) (int64, error) {
+	return 0, nil
+}
+
 type mockAdminStore struct {
 	*mockAdminQuerier
 }

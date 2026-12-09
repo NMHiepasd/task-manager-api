@@ -503,6 +503,22 @@ func (m *mockQuerier) ListAllPendingObjectDeletions(context.Context) ([]reposito
 	return nil, nil
 }
 
+func (m *mockQuerier) ClaimPendingObjectDeletions(context.Context, repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error) {
+	return nil, nil
+}
+
+func (m *mockQuerier) DeletePendingObjectDeletion(context.Context, uuid.UUID) error {
+	return nil
+}
+
+func (m *mockQuerier) MarkPendingObjectDeletionFailed(context.Context, repository.MarkPendingObjectDeletionFailedParams) error {
+	return nil
+}
+
+func (m *mockQuerier) CountExhaustedPendingObjectDeletions(context.Context, int32) (int64, error) {
+	return 0, nil
+}
+
 var _ repository.Querier = (*mockQuerier)(nil)
 
 func setupTestAuthService(t *testing.T, mock *mockQuerier) AuthService {

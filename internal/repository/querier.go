@@ -16,8 +16,10 @@ type Querier interface {
 	AddTagToTask(ctx context.Context, arg AddTagToTaskParams) error
 	AnonymizeAndDeleteUser(ctx context.Context, id uuid.UUID) error
 	ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsParams) ([]ClaimOutboxEventsRow, error)
+	ClaimPendingObjectDeletions(ctx context.Context, arg ClaimPendingObjectDeletionsParams) ([]PendingObjectDeletion, error)
 	ClearTaskTags(ctx context.Context, taskID uuid.UUID) error
 	CountAttachmentsByTaskID(ctx context.Context, taskID uuid.UUID) (int64, error)
+	CountExhaustedPendingObjectDeletions(ctx context.Context, maxAttempts int32) (int64, error)
 	CountFailedOutboxEvents(ctx context.Context) (int64, error)
 	CountPendingOutboxEvents(ctx context.Context) (int64, error)
 	CountProjectMembers(ctx context.Context, projectID uuid.UUID) (int64, error)
@@ -45,6 +47,7 @@ type Querier interface {
 	DeleteOldIdempotencyKeys(ctx context.Context, createdAt pgtype.Timestamptz) error
 	DeleteOldProcessedOutboxEvents(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
 	DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
+	DeletePendingObjectDeletion(ctx context.Context, id uuid.UUID) error
 	DeletePersonalTaskAttachmentsByUser(ctx context.Context, creatorID uuid.UUID) ([]string, error)
 	DeleteProjectMember(ctx context.Context, arg DeleteProjectMemberParams) error
 	DeleteStaleIdempotencyKey(ctx context.Context, arg DeleteStaleIdempotencyKeyParams) (int64, error)
@@ -107,6 +110,7 @@ type Querier interface {
 	MarkOutboxEventFailed(ctx context.Context, arg MarkOutboxEventFailedParams) error
 	MarkOutboxEventPublished(ctx context.Context, id uuid.UUID) error
 	MarkOutboxEventsPublished(ctx context.Context, dollar_1 []uuid.UUID) error
+	MarkPendingObjectDeletionFailed(ctx context.Context, arg MarkPendingObjectDeletionFailedParams) error
 	// soft-delete-ignored(projects): retention job intentionally hard-purges expired soft-deleted projects
 	PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
 	// soft-delete-ignored(tasks): retention job intentionally hard-purges expired soft-deleted tasks

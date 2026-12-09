@@ -66,6 +66,15 @@ func NewScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *slog.Log
 	}
 	log.Info("Registered recurring retention cleanup job", "entry_id", entryID, "schedule", cleanupSchedule)
 
+	// 6. Register pending MinIO object deletions processor
+	pendingDeletionSchedule := "@every 5m"
+	pendingDeletionTask := NewProcessPendingObjectDeletionsTask()
+	entryID, err = scheduler.Register(pendingDeletionSchedule, pendingDeletionTask)
+	if err != nil {
+		return nil, fmt.Errorf("failed to register pending object deletions cron: %w", err)
+	}
+	log.Info("Registered recurring pending object deletions job", "entry_id", entryID, "schedule", pendingDeletionSchedule)
+
 	return &Scheduler{
 		scheduler: scheduler,
 		log:       log,

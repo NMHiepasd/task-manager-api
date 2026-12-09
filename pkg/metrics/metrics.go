@@ -27,8 +27,10 @@ type Metrics struct {
 	OutboxFailedEvents     prometheus.Gauge
 	OutboxOldestPendingAge prometheus.Gauge
 
-	// Storage cleanup failure counter
-	StorageDeleteEnqueueFailures prometheus.Counter
+	// Storage cleanup failure counter & pending deletion metrics
+	StorageDeleteEnqueueFailures    prometheus.Counter
+	PendingObjectDeletionsExhausted prometheus.Gauge
+	PendingObjectDeletionsErrors    prometheus.Counter
 }
 
 // NewMetrics initializes and registers RED (Rate, Errors, Duration) metrics with custom registry.
@@ -100,6 +102,18 @@ func NewMetrics() *Metrics {
 				Help: "Total number of failures when enqueueing asynchronous storage object deletion tasks.",
 			},
 		),
+		PendingObjectDeletionsExhausted: prometheus.NewGauge(
+			prometheus.GaugeOpts{
+				Name: "pending_object_deletions_exhausted",
+				Help: "Current number of pending MinIO object deletions that exhausted max retry attempts.",
+			},
+		),
+		PendingObjectDeletionsErrors: prometheus.NewCounter(
+			prometheus.CounterOpts{
+				Name: "pending_object_deletions_errors_total",
+				Help: "Total number of failed MinIO object deletion attempts from pending_object_deletions.",
+			},
+		),
 	}
 
 	// Register collectors
@@ -112,6 +126,8 @@ func NewMetrics() *Metrics {
 		m.OutboxFailedEvents,
 		m.OutboxOldestPendingAge,
 		m.StorageDeleteEnqueueFailures,
+		m.PendingObjectDeletionsExhausted,
+		m.PendingObjectDeletionsErrors,
 	)
 
 	return m
