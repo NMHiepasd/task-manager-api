@@ -13,11 +13,12 @@ Thank you for your interest in contributing to **Task Manager REST API**.
 1. **Branching & Commits:** Create a feature/fix branch from `main` and follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat(scope): ...`, `fix(scope): ...`, `docs(scope): ...`).
 2. **Code Generation:** Never edit generated files (`internal/repository/*.sql.go`, `docs/swagger/*`) by hand. Edit `queries/*.sql` or handler annotations and run `make sqlc` / `make swagger`.
 3. **Tests First:** Write a failing test before fixing a bug or adding behavior.
-4. **Pre-PR Checks:** Run:
+4. **Route Security Inventory:** Any new HTTP endpoint in `internal/transport/http/router.go` must be wrapped with `AuthMiddleware` (and `RequirePermission` where applicable) and registered in `internal/transport/http/router_routes_test.go` (`TestRouter_AllRoutesFailClosed`) — or explicitly added to `publicAllowlist` if intentionally unauthenticated.
+5. **Pre-PR Checks:** Run:
    ```bash
    make lint
    go test -race -short ./...
    # For SQL/repository changes:
    make test-integration
    ```
-5. **Documentation:** Record significant architectural changes as a new ADR under `docs/adr/`.
+6. **Documentation:** Record significant architectural changes as a new ADR under `docs/adr/`.
