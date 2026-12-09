@@ -1,7 +1,7 @@
 # ADR 0024: Backup and Disaster Recovery Policy (Single-Node Production)
 
 ## Status
-Accepted
+Accepted (Amended by [ADR 0027](./0027-minio-offsite-backup-format.md))
 
 ## Context
 
