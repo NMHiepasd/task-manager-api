@@ -46,7 +46,7 @@ This checklist tracks single-node engineering readiness for **Task Manager API**
 ## 7. Release & Registry Gates (Operator Actions)
 
 - [x] **Deprecate GitHub Release `v1.2.0`**: Marked GitHub Release `v1.2.0` as pre-release/deprecated without moving or deleting git tags.
-- [x] **Tag `v1.2.3`, Verify GHCR Image & Publish Release**: Released `v1.2.3`; `v1.2.4` candidate verification is tracked in [`docs/improvement-plan-v1.2.4.md`](improvement-plan-v1.2.4.md).
+- [x] **Tag `v1.2.3`, Verify GHCR Image & Publish Release**: Released `v1.2.3` (see [`CHANGELOG.md`](../CHANGELOG.md)).
 
 ---
 
