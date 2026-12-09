@@ -226,3 +226,126 @@ func TestIntegration_ProcessPendingObjectDeletions_RetryAndMaxAttempts(t *testin
 	require.NoError(t, processor.ProcessPendingObjectDeletions(ctx, worker.NewProcessPendingObjectDeletionsTask()))
 	assert.Equal(t, callsBefore, deleteCalls)
 }
+
+func TestIntegration_ProcessCleanupRetentionData_BatchedPurgeAndEnvWindows(t *testing.T) {
+	ctx := context.Background()
+	store, pool := setupRelayIntegrationDB(t)
+
+	user, err := store.CreateUser(ctx, repository.CreateUserParams{
+		Email:        fmt.Sprintf("batch-retention-%s@example.com", uuid.NewString()),
+		PasswordHash: "hashed",
+		FullName:     "Batch Retention User",
+		Role:         "user",
+	})
+	require.NoError(t, err)
+
+	wh, err := store.CreateWebhook(ctx, repository.CreateWebhookParams{
+		UserID:   user.ID,
+		Url:      "https://example.com/hook",
+		Secret:   "enc:v1:default:dummy",
+		Events:   []string{"task.created"},
+		IsActive: true,
+	})
+	require.NoError(t, err)
+
+	// Seed 5 expired webhook deliveries (>10d) and 1 recent delivery.
+	for i := 0; i < 5; i++ {
+		_, err = pool.Exec(ctx, `
+			INSERT INTO webhook_deliveries (webhook_id, event_type, payload, status, delivered_at)
+			VALUES ($1, 'task.created', '{}'::jsonb, 'success', NOW() - INTERVAL '15 days')`, wh.ID)
+		require.NoError(t, err)
+	}
+	_, err = pool.Exec(ctx, `
+		INSERT INTO webhook_deliveries (webhook_id, event_type, payload, status, delivered_at)
+		VALUES ($1, 'task.created', '{}'::jsonb, 'success', NOW() - INTERVAL '2 days')`, wh.ID)
+	require.NoError(t, err)
+
+	// Seed 5 expired soft-deleted tasks (>10d) and 1 recent soft-deleted task.
+	for i := 0; i < 5; i++ {
+		task, taskErr := store.CreateTask(ctx, repository.CreateTaskParams{
+			CreatorID: user.ID,
+			Title:     fmt.Sprintf("Expired Task %d", i),
+			Status:    "todo",
+			Priority:  "medium",
+		})
+		require.NoError(t, taskErr)
+		_, err = pool.Exec(ctx, `UPDATE tasks SET deleted_at = NOW() - INTERVAL '15 days' WHERE id = $1`, task.ID)
+		require.NoError(t, err)
+	}
+	recentTask, err := store.CreateTask(ctx, repository.CreateTaskParams{
+		CreatorID: user.ID,
+		Title:     "Recent Deleted Task",
+		Status:    "todo",
+		Priority:  "medium",
+	})
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE tasks SET deleted_at = NOW() - INTERVAL '2 days' WHERE id = $1`, recentTask.ID)
+	require.NoError(t, err)
+
+	// Seed 3 expired soft-deleted projects (>10d) and 1 recent soft-deleted project.
+	for i := 0; i < 3; i++ {
+		proj, projErr := store.CreateProject(ctx, repository.CreateProjectParams{
+			OwnerID: user.ID,
+			Name:    fmt.Sprintf("Expired Proj %d", i),
+		})
+		require.NoError(t, projErr)
+		_, err = pool.Exec(ctx, `UPDATE projects SET deleted_at = NOW() - INTERVAL '15 days' WHERE id = $1`, proj.ID)
+		require.NoError(t, err)
+	}
+	recentProj, err := store.CreateProject(ctx, repository.CreateProjectParams{
+		OwnerID: user.ID,
+		Name:    "Recent Deleted Proj",
+	})
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE projects SET deleted_at = NOW() - INTERVAL '2 days' WHERE id = $1`, recentProj.ID)
+	require.NoError(t, err)
+
+	// Seed 5 expired audit logs (>15d) and 1 recent audit log.
+	for i := 0; i < 5; i++ {
+		_, err = pool.Exec(ctx, `
+			INSERT INTO audit_logs (actor_id, action, target_id, metadata, created_at)
+			VALUES ($1, 'user.login', $1, '{}'::jsonb, NOW() - INTERVAL '20 days')`, user.ID)
+		require.NoError(t, err)
+	}
+	_, err = pool.Exec(ctx, `
+		INSERT INTO audit_logs (actor_id, action, target_id, metadata, created_at)
+		VALUES ($1, 'user.login', $1, '{}'::jsonb, NOW() - INTERVAL '2 days')`, user.ID)
+	require.NoError(t, err)
+
+	appMetrics := metrics.NewMetrics()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := &config.Config{
+		RetentionWebhookDeliveriesDays: 10,
+		RetentionSoftDeleteDays:        10,
+		RetentionAuditLogsDays:         15,
+		RetentionBatchSize:             2, // smaller than 5 and 3 -> forces multi-batch loops
+	}
+	processor := worker.NewRedisTaskProcessor(
+		asynq.RedisClientOpt{Addr: "127.0.0.1:6379"},
+		cfg,
+		store,
+		nil,
+		log,
+	)
+	processor.SetMetrics(appMetrics)
+
+	require.NoError(t, processor.ProcessCleanupRetentionData(ctx, worker.NewCleanupRetentionDataTask()))
+
+	var cnt int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM webhook_deliveries`).Scan(&cnt))
+	assert.Equal(t, 1, cnt, "only recent webhook delivery must remain")
+
+	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM tasks`).Scan(&cnt))
+	assert.Equal(t, 1, cnt, "only recent soft-deleted task must remain")
+
+	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM projects`).Scan(&cnt))
+	assert.Equal(t, 1, cnt, "only recent soft-deleted project must remain")
+
+	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs`).Scan(&cnt))
+	assert.Equal(t, 1, cnt, "only recent audit log must remain")
+
+	assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("webhook_deliveries")))
+	assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("tasks")))
+	assert.Equal(t, float64(3), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("projects")))
+	assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("audit_logs")))
+}

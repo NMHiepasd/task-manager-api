@@ -51,11 +51,20 @@ func (q *Queries) CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) 
 
 const deleteOldAuditLogs = `-- name: DeleteOldAuditLogs :execrows
 DELETE FROM audit_logs
-WHERE created_at < $1
+WHERE id IN (
+    SELECT a.id FROM audit_logs a
+    WHERE a.created_at < $1
+    LIMIT $2
+)
 `
 
-func (q *Queries) DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOldAuditLogs, createdAt)
+type DeleteOldAuditLogsParams struct {
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	BatchLimit int32              `json:"batch_limit"`
+}
+
+func (q *Queries) DeleteOldAuditLogs(ctx context.Context, arg DeleteOldAuditLogsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldAuditLogs, arg.CreatedAt, arg.BatchLimit)
 	if err != nil {
 		return 0, err
 	}

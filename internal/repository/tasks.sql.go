@@ -405,17 +405,26 @@ func (q *Queries) ListTasksKeyset(ctx context.Context, arg ListTasksKeysetParams
 
 const purgeExpiredSoftDeletedTasks = `-- name: PurgeExpiredSoftDeletedTasks :execrows
 DELETE FROM tasks t
-WHERE (t.deleted_at IS NOT NULL AND t.deleted_at < $1)
-   OR t.project_id IN (
-       SELECT p.id FROM projects p
-       WHERE p.deleted_at IS NOT NULL AND p.deleted_at < $1
-   )
+WHERE t.id IN (
+    SELECT t2.id FROM tasks t2
+    WHERE (t2.deleted_at IS NOT NULL AND t2.deleted_at < $1)
+       OR t2.project_id IN (
+           SELECT p.id FROM projects p
+           WHERE p.deleted_at IS NOT NULL AND p.deleted_at < $1
+       )
+    LIMIT $2
+)
 `
+
+type PurgeExpiredSoftDeletedTasksParams struct {
+	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
+	BatchLimit int32              `json:"batch_limit"`
+}
 
 // soft-delete-ignored(tasks): retention job intentionally hard-purges expired soft-deleted tasks
 // soft-delete-ignored(projects): retention job cascades purge for tasks belonging to expired soft-deleted projects
-func (q *Queries) PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, purgeExpiredSoftDeletedTasks, deletedAt)
+func (q *Queries) PurgeExpiredSoftDeletedTasks(ctx context.Context, arg PurgeExpiredSoftDeletedTasksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeExpiredSoftDeletedTasks, arg.DeletedAt, arg.BatchLimit)
 	if err != nil {
 		return 0, err
 	}

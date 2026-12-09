@@ -131,11 +131,20 @@ func (q *Queries) DeactivateProjectWebhooksByUser(ctx context.Context, arg Deact
 
 const deleteOldWebhookDeliveries = `-- name: DeleteOldWebhookDeliveries :execrows
 DELETE FROM webhook_deliveries
-WHERE delivered_at < $1
+WHERE id IN (
+    SELECT w.id FROM webhook_deliveries w
+    WHERE w.delivered_at < $1
+    LIMIT $2
+)
 `
 
-func (q *Queries) DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOldWebhookDeliveries, deliveredAt)
+type DeleteOldWebhookDeliveriesParams struct {
+	DeliveredAt pgtype.Timestamptz `json:"delivered_at"`
+	BatchLimit  int32              `json:"batch_limit"`
+}
+
+func (q *Queries) DeleteOldWebhookDeliveries(ctx context.Context, arg DeleteOldWebhookDeliveriesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldWebhookDeliveries, arg.DeliveredAt, arg.BatchLimit)
 	if err != nil {
 		return 0, err
 	}

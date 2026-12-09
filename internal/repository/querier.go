@@ -43,10 +43,10 @@ type Querier interface {
 	DeactivateUserWebhooks(ctx context.Context, userID uuid.UUID) error
 	DeleteExpiredRefreshTokens(ctx context.Context) error
 	DeleteIdempotencyKey(ctx context.Context, arg DeleteIdempotencyKeyParams) error
-	DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
+	DeleteOldAuditLogs(ctx context.Context, arg DeleteOldAuditLogsParams) (int64, error)
 	DeleteOldIdempotencyKeys(ctx context.Context, createdAt pgtype.Timestamptz) error
 	DeleteOldProcessedOutboxEvents(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
-	DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
+	DeleteOldWebhookDeliveries(ctx context.Context, arg DeleteOldWebhookDeliveriesParams) (int64, error)
 	DeletePendingObjectDeletion(ctx context.Context, id uuid.UUID) error
 	DeletePersonalTaskAttachmentsByUser(ctx context.Context, creatorID uuid.UUID) ([]string, error)
 	DeleteProjectMember(ctx context.Context, arg DeleteProjectMemberParams) error
@@ -112,10 +112,10 @@ type Querier interface {
 	MarkOutboxEventsPublished(ctx context.Context, dollar_1 []uuid.UUID) error
 	MarkPendingObjectDeletionFailed(ctx context.Context, arg MarkPendingObjectDeletionFailedParams) error
 	// soft-delete-ignored(projects): retention job intentionally hard-purges expired soft-deleted projects
-	PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	PurgeExpiredSoftDeletedProjects(ctx context.Context, arg PurgeExpiredSoftDeletedProjectsParams) (int64, error)
 	// soft-delete-ignored(tasks): retention job intentionally hard-purges expired soft-deleted tasks
 	// soft-delete-ignored(projects): retention job cascades purge for tasks belonging to expired soft-deleted projects
-	PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
+	PurgeExpiredSoftDeletedTasks(ctx context.Context, arg PurgeExpiredSoftDeletedTasksParams) (int64, error)
 	ReclaimStaleOutboxEvents(ctx context.Context, leaseSeconds float64) (int64, error)
 	RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (RecordFailedLoginRow, error)
 	RecordOutboxEventRetry(ctx context.Context, arg RecordOutboxEventRetryParams) error

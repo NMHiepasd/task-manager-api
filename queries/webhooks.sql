@@ -92,4 +92,8 @@ LIMIT $2 OFFSET $3;
 
 -- name: DeleteOldWebhookDeliveries :execrows
 DELETE FROM webhook_deliveries
-WHERE delivered_at < $1;
+WHERE id IN (
+    SELECT w.id FROM webhook_deliveries w
+    WHERE w.delivered_at < @delivered_at
+    LIMIT @batch_limit
+);

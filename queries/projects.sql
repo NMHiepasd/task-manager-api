@@ -105,6 +105,10 @@ WHERE p.owner_id = $1
 -- name: PurgeExpiredSoftDeletedProjects :execrows
 -- soft-delete-ignored(projects): retention job intentionally hard-purges expired soft-deleted projects
 DELETE FROM projects
-WHERE deleted_at IS NOT NULL
-  AND deleted_at < $1;
+WHERE id IN (
+    SELECT p.id FROM projects p
+    WHERE p.deleted_at IS NOT NULL
+      AND p.deleted_at < @deleted_at
+    LIMIT @batch_limit
+);
 

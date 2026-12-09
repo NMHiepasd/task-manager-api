@@ -19,4 +19,8 @@ LIMIT $1;
 
 -- name: DeleteOldAuditLogs :execrows
 DELETE FROM audit_logs
-WHERE created_at < $1;
+WHERE id IN (
+    SELECT a.id FROM audit_logs a
+    WHERE a.created_at < @created_at
+    LIMIT @batch_limit
+);

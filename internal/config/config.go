@@ -58,14 +58,18 @@ type Config struct {
 	CacheDefaultTTL    time.Duration `env:"CACHE_DEFAULT_TTL" envDefault:"15m"`
 
 	// Background Worker & Asynq
-	WorkerEnabled                bool          `env:"WORKER_ENABLED" envDefault:"true"`
-	WorkerConcurrency            int           `env:"WORKER_CONCURRENCY" envDefault:"10"`
-	CleanupCronSchedule          string        `env:"CLEANUP_CRON_SCHEDULE" envDefault:"@every 6h"`
-	DeadlineReminderCronSchedule string        `env:"DEADLINE_REMINDER_CRON_SCHEDULE" envDefault:"@hourly"`
-	OutboxRelayEnabled           bool          `env:"OUTBOX_RELAY_ENABLED" envDefault:"true"`
-	OutboxPollInterval           time.Duration `env:"OUTBOX_POLL_INTERVAL" envDefault:"1s"`
-	OutboxBatchSize              int32         `env:"OUTBOX_BATCH_SIZE" envDefault:"50"`
-	OutboxLeaseSeconds           int           `env:"OUTBOX_LEASE_SECONDS" envDefault:"120"`
+	WorkerEnabled                  bool          `env:"WORKER_ENABLED" envDefault:"true"`
+	WorkerConcurrency              int           `env:"WORKER_CONCURRENCY" envDefault:"10"`
+	CleanupCronSchedule            string        `env:"CLEANUP_CRON_SCHEDULE" envDefault:"@every 6h"`
+	DeadlineReminderCronSchedule   string        `env:"DEADLINE_REMINDER_CRON_SCHEDULE" envDefault:"@hourly"`
+	OutboxRelayEnabled             bool          `env:"OUTBOX_RELAY_ENABLED" envDefault:"true"`
+	OutboxPollInterval             time.Duration `env:"OUTBOX_POLL_INTERVAL" envDefault:"1s"`
+	OutboxBatchSize                int32         `env:"OUTBOX_BATCH_SIZE" envDefault:"50"`
+	OutboxLeaseSeconds             int           `env:"OUTBOX_LEASE_SECONDS" envDefault:"120"`
+	RetentionWebhookDeliveriesDays int           `env:"RETENTION_WEBHOOK_DELIVERIES_DAYS" envDefault:"30"`
+	RetentionSoftDeleteDays        int           `env:"RETENTION_SOFT_DELETE_DAYS" envDefault:"30"`
+	RetentionAuditLogsDays         int           `env:"RETENTION_AUDIT_LOGS_DAYS" envDefault:"90"`
+	RetentionBatchSize             int32         `env:"RETENTION_BATCH_SIZE" envDefault:"1000"`
 
 	// HTTP Server & Middleware Timeouts
 	RequestTimeout          time.Duration `env:"REQUEST_TIMEOUT" envDefault:"30s"`
@@ -230,6 +234,19 @@ func (c *Config) Validate(env string) error {
 		if _, err := crypto.ParseKeyRing(c.WebhookEncryptionKeys, c.WebhookEncryptionActiveKeyID); err != nil {
 			errs = append(errs, fmt.Errorf("invalid WEBHOOK_ENCRYPTION_KEYS: %w", err))
 		}
+	}
+
+	if c.RetentionWebhookDeliveriesDays < 0 {
+		errs = append(errs, fmt.Errorf("RETENTION_WEBHOOK_DELIVERIES_DAYS must be positive, got %d", c.RetentionWebhookDeliveriesDays))
+	}
+	if c.RetentionSoftDeleteDays < 0 {
+		errs = append(errs, fmt.Errorf("RETENTION_SOFT_DELETE_DAYS must be positive, got %d", c.RetentionSoftDeleteDays))
+	}
+	if c.RetentionAuditLogsDays < 0 {
+		errs = append(errs, fmt.Errorf("RETENTION_AUDIT_LOGS_DAYS must be positive, got %d", c.RetentionAuditLogsDays))
+	}
+	if c.RetentionBatchSize < 0 {
+		errs = append(errs, fmt.Errorf("RETENTION_BATCH_SIZE must be positive, got %d", c.RetentionBatchSize))
 	}
 
 	return errors.Join(errs...)

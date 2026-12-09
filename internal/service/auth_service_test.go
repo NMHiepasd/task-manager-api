@@ -454,11 +454,11 @@ func (m *mockQuerier) SoftDeleteSoloOwnedProjectsByUser(context.Context, uuid.UU
 	return nil
 }
 
-func (m *mockQuerier) DeleteOldWebhookDeliveries(context.Context, pgtype.Timestamptz) (int64, error) {
+func (m *mockQuerier) DeleteOldWebhookDeliveries(context.Context, repository.DeleteOldWebhookDeliveriesParams) (int64, error) {
 	return 0, nil
 }
 
-func (m *mockQuerier) DeleteOldAuditLogs(context.Context, pgtype.Timestamptz) (int64, error) {
+func (m *mockQuerier) DeleteOldAuditLogs(context.Context, repository.DeleteOldAuditLogsParams) (int64, error) {
 	return 0, nil
 }
 
@@ -466,11 +466,11 @@ func (m *mockQuerier) ListAttachmentKeysForExpiredTasks(context.Context, pgtype.
 	return nil, nil
 }
 
-func (m *mockQuerier) PurgeExpiredSoftDeletedTasks(context.Context, pgtype.Timestamptz) (int64, error) {
+func (m *mockQuerier) PurgeExpiredSoftDeletedTasks(context.Context, repository.PurgeExpiredSoftDeletedTasksParams) (int64, error) {
 	return 0, nil
 }
 
-func (m *mockQuerier) PurgeExpiredSoftDeletedProjects(context.Context, pgtype.Timestamptz) (int64, error) {
+func (m *mockQuerier) PurgeExpiredSoftDeletedProjects(context.Context, repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error) {
 	return 0, nil
 }
 func (m *mockQuerier) DeactivateUserWebhooks(context.Context, uuid.UUID) error { return nil }

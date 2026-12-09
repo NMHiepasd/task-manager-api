@@ -121,10 +121,14 @@ WHERE project_id = $1 AND assignee_id = $2;
 -- soft-delete-ignored(tasks): retention job intentionally hard-purges expired soft-deleted tasks
 -- soft-delete-ignored(projects): retention job cascades purge for tasks belonging to expired soft-deleted projects
 DELETE FROM tasks t
-WHERE (t.deleted_at IS NOT NULL AND t.deleted_at < $1)
-   OR t.project_id IN (
-       SELECT p.id FROM projects p
-       WHERE p.deleted_at IS NOT NULL AND p.deleted_at < $1
-   );
+WHERE t.id IN (
+    SELECT t2.id FROM tasks t2
+    WHERE (t2.deleted_at IS NOT NULL AND t2.deleted_at < @deleted_at)
+       OR t2.project_id IN (
+           SELECT p.id FROM projects p
+           WHERE p.deleted_at IS NOT NULL AND p.deleted_at < @deleted_at
+       )
+    LIMIT @batch_limit
+);
 
 

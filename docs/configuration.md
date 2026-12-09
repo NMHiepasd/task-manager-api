@@ -63,6 +63,10 @@ cp .env.example .env
 | `OUTBOX_POLL_INTERVAL` | `1s` | Polling interval for outbox relay worker |
 | `OUTBOX_BATCH_SIZE` | `50` | Maximum number of outbox events claimed per batch |
 | `OUTBOX_LEASE_SECONDS` | `120` | Lease timeout in seconds before stale `processing` outbox events are reclaimed |
+| `RETENTION_WEBHOOK_DELIVERIES_DAYS` | `30` | Retention window in days for `webhook_deliveries` (ADR-0025) |
+| `RETENTION_SOFT_DELETE_DAYS` | `30` | Grace period in days before hard-purging soft-deleted `tasks` and `projects` (ADR-0025) |
+| `RETENTION_AUDIT_LOGS_DAYS` | `90` | Retention window in days for `audit_logs` (ADR-0025) |
+| `RETENTION_BATCH_SIZE` | `1000` | Maximum rows deleted per batch in the retention cleanup job |
 | `ALLOW_LOCAL_WEBHOOKS` | `false` | Allow webhook delivery to loopback/private IPs (testing only) |
 | `WEBHOOK_MAX_RETRY` | `6` | Maximum retry attempts for failed webhook deliveries |
 | `WEBHOOK_ENCRYPTION_KEYS` | *(required in non-test)* | Comma-separated AES-256 key ring (`id1:<key1>,id2:<key2>`) |

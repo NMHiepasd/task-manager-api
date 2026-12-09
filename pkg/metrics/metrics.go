@@ -27,10 +27,11 @@ type Metrics struct {
 	OutboxFailedEvents     prometheus.Gauge
 	OutboxOldestPendingAge prometheus.Gauge
 
-	// Storage cleanup failure counter & pending deletion metrics
+	// Storage cleanup failure counter & pending deletion / retention metrics
 	StorageDeleteEnqueueFailures    prometheus.Counter
 	PendingObjectDeletionsExhausted prometheus.Gauge
 	PendingObjectDeletionsErrors    prometheus.Counter
+	RetentionPurgedRowsTotal        *prometheus.CounterVec
 }
 
 // NewMetrics initializes and registers RED (Rate, Errors, Duration) metrics with custom registry.
@@ -114,6 +115,13 @@ func NewMetrics() *Metrics {
 				Help: "Total number of failed MinIO object deletion attempts from pending_object_deletions.",
 			},
 		),
+		RetentionPurgedRowsTotal: prometheus.NewCounterVec(
+			prometheus.CounterOpts{
+				Name: "retention_purged_rows_total",
+				Help: "Total number of rows purged by the ADR-0025 data retention job, partitioned by table.",
+			},
+			[]string{"table"},
+		),
 	}
 
 	// Register collectors
@@ -128,6 +136,7 @@ func NewMetrics() *Metrics {
 		m.StorageDeleteEnqueueFailures,
 		m.PendingObjectDeletionsExhausted,
 		m.PendingObjectDeletionsErrors,
+		m.RetentionPurgedRowsTotal,
 	)
 
 	return m

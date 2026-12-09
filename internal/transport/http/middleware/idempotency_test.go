@@ -59,11 +59,11 @@ func (m *mockIdempotencyQuerier) SoftDeleteSoloOwnedProjectsByUser(_ context.Con
 	return nil
 }
 
-func (m *mockIdempotencyQuerier) DeleteOldWebhookDeliveries(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+func (m *mockIdempotencyQuerier) DeleteOldWebhookDeliveries(_ context.Context, _ repository.DeleteOldWebhookDeliveriesParams) (int64, error) {
 	return 0, nil
 }
 
-func (m *mockIdempotencyQuerier) DeleteOldAuditLogs(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+func (m *mockIdempotencyQuerier) DeleteOldAuditLogs(_ context.Context, _ repository.DeleteOldAuditLogsParams) (int64, error) {
 	return 0, nil
 }
 
@@ -71,11 +71,11 @@ func (m *mockIdempotencyQuerier) ListAttachmentKeysForExpiredTasks(_ context.Con
 	return nil, nil
 }
 
-func (m *mockIdempotencyQuerier) PurgeExpiredSoftDeletedTasks(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+func (m *mockIdempotencyQuerier) PurgeExpiredSoftDeletedTasks(_ context.Context, _ repository.PurgeExpiredSoftDeletedTasksParams) (int64, error) {
 	return 0, nil
 }
 
-func (m *mockIdempotencyQuerier) PurgeExpiredSoftDeletedProjects(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+func (m *mockIdempotencyQuerier) PurgeExpiredSoftDeletedProjects(_ context.Context, _ repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error) {
 	return 0, nil
 }
 

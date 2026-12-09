@@ -34,12 +34,12 @@ type mockWorkerStore struct {
 	createWebhookDeliveryFn           func(ctx context.Context, arg repository.CreateWebhookDeliveryParams) (repository.WebhookDelivery, error)
 	getWebhookByIDFn                  func(ctx context.Context, id uuid.UUID) (repository.Webhook, error)
 	deleteOldProcessedOutboxEventsFn  func(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
-	deleteOldWebhookDeliveriesFn      func(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
+	deleteOldWebhookDeliveriesFn      func(ctx context.Context, arg repository.DeleteOldWebhookDeliveriesParams) (int64, error)
 	listAttachmentKeysForExpiredFn    func(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
 	insertPendingObjectDeletionsFn    func(ctx context.Context, storageKeys []string) (int64, error)
-	purgeExpiredTasksFn               func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
-	purgeExpiredProjectsFn            func(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
-	deleteOldAuditLogsFn              func(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
+	purgeExpiredTasksFn               func(ctx context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error)
+	purgeExpiredProjectsFn            func(ctx context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error)
+	deleteOldAuditLogsFn              func(ctx context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error)
 	claimPendingObjectDeletionsFn     func(ctx context.Context, arg repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error)
 	deletePendingObjectDeletionFn     func(ctx context.Context, id uuid.UUID) error
 	markPendingObjectDeletionFailedFn func(ctx context.Context, arg repository.MarkPendingObjectDeletionFailedParams) error
@@ -94,9 +94,9 @@ func (m *mockWorkerStore) DeleteOldProcessedOutboxEvents(ctx context.Context, pr
 	return 0, nil
 }
 
-func (m *mockWorkerStore) DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error) {
+func (m *mockWorkerStore) DeleteOldWebhookDeliveries(ctx context.Context, arg repository.DeleteOldWebhookDeliveriesParams) (int64, error) {
 	if m.deleteOldWebhookDeliveriesFn != nil {
-		return m.deleteOldWebhookDeliveriesFn(ctx, deliveredAt)
+		return m.deleteOldWebhookDeliveriesFn(ctx, arg)
 	}
 	return 0, nil
 }
@@ -108,23 +108,23 @@ func (m *mockWorkerStore) ListAttachmentKeysForExpiredTasks(ctx context.Context,
 	return nil, nil
 }
 
-func (m *mockWorkerStore) PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
+func (m *mockWorkerStore) PurgeExpiredSoftDeletedTasks(ctx context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error) {
 	if m.purgeExpiredTasksFn != nil {
-		return m.purgeExpiredTasksFn(ctx, deletedAt)
+		return m.purgeExpiredTasksFn(ctx, arg)
 	}
 	return 0, nil
 }
 
-func (m *mockWorkerStore) PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
+func (m *mockWorkerStore) PurgeExpiredSoftDeletedProjects(ctx context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error) {
 	if m.purgeExpiredProjectsFn != nil {
-		return m.purgeExpiredProjectsFn(ctx, deletedAt)
+		return m.purgeExpiredProjectsFn(ctx, arg)
 	}
 	return 0, nil
 }
 
-func (m *mockWorkerStore) DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error) {
+func (m *mockWorkerStore) DeleteOldAuditLogs(ctx context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error) {
 	if m.deleteOldAuditLogsFn != nil {
-		return m.deleteOldAuditLogsFn(ctx, createdAt)
+		return m.deleteOldAuditLogsFn(ctx, arg)
 	}
 	return 0, nil
 }
@@ -145,12 +145,12 @@ func (q *mockTxQuerier) InsertPendingObjectDeletions(ctx context.Context, storag
 	return int64(len(storageKeys)), nil
 }
 
-func (q *mockTxQuerier) PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
-	return q.store.PurgeExpiredSoftDeletedTasks(ctx, deletedAt)
+func (q *mockTxQuerier) PurgeExpiredSoftDeletedTasks(ctx context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error) {
+	return q.store.PurgeExpiredSoftDeletedTasks(ctx, arg)
 }
 
-func (q *mockTxQuerier) PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error) {
-	return q.store.PurgeExpiredSoftDeletedProjects(ctx, deletedAt)
+func (q *mockTxQuerier) PurgeExpiredSoftDeletedProjects(ctx context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error) {
+	return q.store.PurgeExpiredSoftDeletedProjects(ctx, arg)
 }
 
 func (m *mockWorkerStore) WithTx(_ context.Context, fn func(q repository.Querier) error) error {
@@ -1178,10 +1178,12 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 		expected90d := time.Now().Add(-90 * 24 * time.Hour)
 
 		var persistedKeys []string
+		appMetrics := metrics.NewMetrics()
 		store := &mockWorkerStore{
-			deleteOldWebhookDeliveriesFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-				assert.True(t, cutoff.Valid)
-				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
+			deleteOldWebhookDeliveriesFn: func(_ context.Context, arg repository.DeleteOldWebhookDeliveriesParams) (int64, error) {
+				assert.True(t, arg.DeliveredAt.Valid)
+				assert.WithinDuration(t, expected30d, arg.DeliveredAt.Time, 5*time.Second)
+				assert.Equal(t, int32(1000), arg.BatchLimit)
 				return 12, nil
 			},
 			listAttachmentKeysForExpiredFn: func(_ context.Context, cutoff pgtype.Timestamptz) ([]string, error) {
@@ -1192,24 +1194,28 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 				persistedKeys = append(persistedKeys, keys...)
 				return int64(len(keys)), nil
 			},
-			purgeExpiredTasksFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
+			purgeExpiredTasksFn: func(_ context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error) {
+				assert.WithinDuration(t, expected30d, arg.DeletedAt.Time, 5*time.Second)
+				assert.Equal(t, int32(1000), arg.BatchLimit)
 				return 5, nil
 			},
-			purgeExpiredProjectsFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
+			purgeExpiredProjectsFn: func(_ context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error) {
+				assert.WithinDuration(t, expected30d, arg.DeletedAt.Time, 5*time.Second)
+				assert.Equal(t, int32(1000), arg.BatchLimit)
 				return 2, nil
 			},
-			deleteOldAuditLogsFn: func(_ context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-				assert.True(t, cutoff.Valid)
-				assert.WithinDuration(t, expected90d, cutoff.Time, 5*time.Second)
+			deleteOldAuditLogsFn: func(_ context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error) {
+				assert.True(t, arg.CreatedAt.Valid)
+				assert.WithinDuration(t, expected90d, arg.CreatedAt.Time, 5*time.Second)
+				assert.Equal(t, int32(1000), arg.BatchLimit)
 				return 20, nil
 			},
 		}
 
 		processor := &RedisTaskProcessor{
-			store: store,
-			log:   log,
+			store:   store,
+			metrics: appMetrics,
+			log:     log,
 		}
 
 		task := NewCleanupRetentionDataTask()
@@ -1219,12 +1225,63 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 		err := processor.ProcessCleanupRetentionData(context.Background(), task)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"tasks/1/a.txt", "tasks/2/b.png"}, persistedKeys)
+		assert.Equal(t, float64(12), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("webhook_deliveries")))
+		assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("tasks")))
+		assert.Equal(t, float64(2), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("projects")))
+		assert.Equal(t, float64(20), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("audit_logs")))
+	})
+
+	t.Run("CustomEnvWindows_And_BatchLooping", func(t *testing.T) {
+		t.Parallel()
+		expected7d := time.Now().Add(-7 * 24 * time.Hour)
+		expected14d := time.Now().Add(-14 * 24 * time.Hour)
+		expected60d := time.Now().Add(-60 * 24 * time.Hour)
+
+		var deliveryBatches int
+		store := &mockWorkerStore{
+			deleteOldWebhookDeliveriesFn: func(_ context.Context, arg repository.DeleteOldWebhookDeliveriesParams) (int64, error) {
+				assert.WithinDuration(t, expected7d, arg.DeliveredAt.Time, 5*time.Second)
+				assert.Equal(t, int32(2), arg.BatchLimit)
+				deliveryBatches++
+				if deliveryBatches < 3 {
+					return 2, nil
+				}
+				return 1, nil
+			},
+			purgeExpiredTasksFn: func(_ context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error) {
+				assert.WithinDuration(t, expected14d, arg.DeletedAt.Time, 5*time.Second)
+				return 0, nil
+			},
+			purgeExpiredProjectsFn: func(_ context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error) {
+				assert.WithinDuration(t, expected14d, arg.DeletedAt.Time, 5*time.Second)
+				return 0, nil
+			},
+			deleteOldAuditLogsFn: func(_ context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error) {
+				assert.WithinDuration(t, expected60d, arg.CreatedAt.Time, 5*time.Second)
+				return 0, nil
+			},
+		}
+
+		appMetrics := metrics.NewMetrics()
+		processor := &RedisTaskProcessor{
+			store:                          store,
+			metrics:                        appMetrics,
+			log:                            log,
+			retentionWebhookDeliveriesDays: 7,
+			retentionSoftDeleteDays:        14,
+			retentionAuditLogsDays:         60,
+			retentionBatchSize:             2,
+		}
+
+		require.NoError(t, processor.ProcessCleanupRetentionData(context.Background(), NewCleanupRetentionDataTask()))
+		assert.Equal(t, 3, deliveryBatches)
+		assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("webhook_deliveries")))
 	})
 
 	t.Run("StoreError_Propagates", func(t *testing.T) {
 		t.Parallel()
 		store := &mockWorkerStore{
-			deleteOldWebhookDeliveriesFn: func(_ context.Context, _ pgtype.Timestamptz) (int64, error) {
+			deleteOldWebhookDeliveriesFn: func(_ context.Context, _ repository.DeleteOldWebhookDeliveriesParams) (int64, error) {
 				return 0, errors.New("db timeout")
 			},
 		}

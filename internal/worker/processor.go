@@ -53,11 +53,11 @@ type TaskStore interface {
 	CreateWebhookDelivery(ctx context.Context, arg repository.CreateWebhookDeliveryParams) (repository.WebhookDelivery, error)
 	GetWebhookByID(ctx context.Context, id uuid.UUID) (repository.Webhook, error)
 	DeleteOldProcessedOutboxEvents(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
-	DeleteOldWebhookDeliveries(ctx context.Context, deliveredAt pgtype.Timestamptz) (int64, error)
+	DeleteOldWebhookDeliveries(ctx context.Context, arg repository.DeleteOldWebhookDeliveriesParams) (int64, error)
 	ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
-	PurgeExpiredSoftDeletedTasks(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
-	PurgeExpiredSoftDeletedProjects(ctx context.Context, deletedAt pgtype.Timestamptz) (int64, error)
-	DeleteOldAuditLogs(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
+	PurgeExpiredSoftDeletedTasks(ctx context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error)
+	PurgeExpiredSoftDeletedProjects(ctx context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error)
+	DeleteOldAuditLogs(ctx context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error)
 	ClaimPendingObjectDeletions(ctx context.Context, arg repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error)
 	DeletePendingObjectDeletion(ctx context.Context, id uuid.UUID) error
 	MarkPendingObjectDeletionFailed(ctx context.Context, arg repository.MarkPendingObjectDeletionFailedParams) error
@@ -67,16 +67,20 @@ type TaskStore interface {
 
 // RedisTaskProcessor implements TaskProcessor using Asynq Server.
 type RedisTaskProcessor struct {
-	server                      *asynq.Server
-	mux                         *asynq.ServeMux
-	store                       TaskStore
-	distributor                 TaskDistributor
-	storage                     storage.Client
-	metrics                     *metrics.Metrics
-	log                         *slog.Logger
-	httpClient                  *http.Client
-	webhookKeyRing              *crypto.KeyRing
-	webhookAllowLegacyPlaintext bool
+	server                         *asynq.Server
+	mux                            *asynq.ServeMux
+	store                          TaskStore
+	distributor                    TaskDistributor
+	storage                        storage.Client
+	metrics                        *metrics.Metrics
+	log                            *slog.Logger
+	httpClient                     *http.Client
+	webhookKeyRing                 *crypto.KeyRing
+	webhookAllowLegacyPlaintext    bool
+	retentionWebhookDeliveriesDays int
+	retentionSoftDeleteDays        int
+	retentionAuditLogsDays         int
+	retentionBatchSize             int32
 }
 
 // NewRedisTaskProcessor initializes a new worker server with priority queues and structured logging.
@@ -134,15 +138,19 @@ func NewRedisTaskProcessor(
 	}
 
 	processor := &RedisTaskProcessor{
-		server:                      server,
-		mux:                         mux,
-		store:                       store,
-		distributor:                 distributor,
-		storage:                     st,
-		log:                         log,
-		httpClient:                  webhook.NewSafeHTTPClient(cfg.AllowLocalWebhooks || cfg.WebhookAllowPrivateHosts, 10*time.Second),
-		webhookKeyRing:              keyRing,
-		webhookAllowLegacyPlaintext: allowLegacyPlaintext,
+		server:                         server,
+		mux:                            mux,
+		store:                          store,
+		distributor:                    distributor,
+		storage:                        st,
+		log:                            log,
+		httpClient:                     webhook.NewSafeHTTPClient(cfg.AllowLocalWebhooks || cfg.WebhookAllowPrivateHosts, 10*time.Second),
+		webhookKeyRing:                 keyRing,
+		webhookAllowLegacyPlaintext:    allowLegacyPlaintext,
+		retentionWebhookDeliveriesDays: cfg.RetentionWebhookDeliveriesDays,
+		retentionSoftDeleteDays:        cfg.RetentionSoftDeleteDays,
+		retentionAuditLogsDays:         cfg.RetentionAuditLogsDays,
+		retentionBatchSize:             cfg.RetentionBatchSize,
 	}
 
 	// Register task handlers
@@ -225,11 +233,19 @@ func (p *RedisTaskProcessor) ProcessCleanupOldOutboxEvents(ctx context.Context, 
 func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, task *asynq.Task) error {
 	p.log.Info("Executing ADR-0025 data retention cleanup job", "task_type", task.Type())
 
-	now := time.Now()
-	cutoff30d := pgtype.Timestamptz{Time: now.Add(-30 * 24 * time.Hour), Valid: true}
-	cutoff90d := pgtype.Timestamptz{Time: now.Add(-90 * 24 * time.Hour), Valid: true}
+	deliveriesDays, softDeleteDays, auditLogsDays, batchSize := p.retentionSettings()
 
-	deliveriesDeleted, err := p.store.DeleteOldWebhookDeliveries(ctx, cutoff30d)
+	now := time.Now()
+	cutoffDeliveries := pgtype.Timestamptz{Time: now.Add(-time.Duration(deliveriesDays) * 24 * time.Hour), Valid: true}
+	cutoffSoftDelete := pgtype.Timestamptz{Time: now.Add(-time.Duration(softDeleteDays) * 24 * time.Hour), Valid: true}
+	cutoffAuditLogs := pgtype.Timestamptz{Time: now.Add(-time.Duration(auditLogsDays) * 24 * time.Hour), Valid: true}
+
+	deliveriesDeleted, err := p.purgeInBatches("webhook_deliveries", batchSize, func(limit int32) (int64, error) {
+		return p.store.DeleteOldWebhookDeliveries(ctx, repository.DeleteOldWebhookDeliveriesParams{
+			DeliveredAt: cutoffDeliveries,
+			BatchLimit:  limit,
+		})
+	})
 	if err != nil {
 		p.log.Error("Failed to delete old webhook deliveries", "error", err)
 		return fmt.Errorf("cleanup old webhook deliveries failed: %w", err)
@@ -239,7 +255,7 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 	var tasksPurged, projectsPurged int64
 	if err := p.store.WithTx(ctx, func(q repository.Querier) error {
 		var txErr error
-		storageKeys, txErr = q.ListAttachmentKeysForExpiredTasks(ctx, cutoff30d)
+		storageKeys, txErr = q.ListAttachmentKeysForExpiredTasks(ctx, cutoffSoftDelete)
 		if txErr != nil {
 			p.log.Error("Failed to list attachment keys for expired soft-deleted tasks", "error", txErr)
 			return fmt.Errorf("list expired attachment keys failed: %w", txErr)
@@ -252,13 +268,23 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 			}
 		}
 
-		tasksPurged, txErr = q.PurgeExpiredSoftDeletedTasks(ctx, cutoff30d)
+		tasksPurged, txErr = p.purgeInBatches("tasks", batchSize, func(limit int32) (int64, error) {
+			return q.PurgeExpiredSoftDeletedTasks(ctx, repository.PurgeExpiredSoftDeletedTasksParams{
+				DeletedAt:  cutoffSoftDelete,
+				BatchLimit: limit,
+			})
+		})
 		if txErr != nil {
 			p.log.Error("Failed to purge expired soft-deleted tasks", "error", txErr)
 			return fmt.Errorf("purge expired soft-deleted tasks failed: %w", txErr)
 		}
 
-		projectsPurged, txErr = q.PurgeExpiredSoftDeletedProjects(ctx, cutoff30d)
+		projectsPurged, txErr = p.purgeInBatches("projects", batchSize, func(limit int32) (int64, error) {
+			return q.PurgeExpiredSoftDeletedProjects(ctx, repository.PurgeExpiredSoftDeletedProjectsParams{
+				DeletedAt:  cutoffSoftDelete,
+				BatchLimit: limit,
+			})
+		})
 		if txErr != nil {
 			p.log.Error("Failed to purge expired soft-deleted projects", "error", txErr)
 			return fmt.Errorf("purge expired soft-deleted projects failed: %w", txErr)
@@ -269,7 +295,12 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 		return err
 	}
 
-	auditLogsDeleted, err := p.store.DeleteOldAuditLogs(ctx, cutoff90d)
+	auditLogsDeleted, err := p.purgeInBatches("audit_logs", batchSize, func(limit int32) (int64, error) {
+		return p.store.DeleteOldAuditLogs(ctx, repository.DeleteOldAuditLogsParams{
+			CreatedAt:  cutoffAuditLogs,
+			BatchLimit: limit,
+		})
+	})
 	if err != nil {
 		p.log.Error("Failed to delete old audit logs", "error", err)
 		return fmt.Errorf("cleanup old audit logs failed: %w", err)
@@ -281,8 +312,49 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 		"projects_purged", projectsPurged,
 		"audit_logs_deleted", auditLogsDeleted,
 		"attachments_queued", len(storageKeys),
+		"batch_size", batchSize,
 	)
 	return nil
+}
+
+func (p *RedisTaskProcessor) retentionSettings() (deliveriesDays, softDeleteDays, auditLogsDays int, batchSize int32) {
+	deliveriesDays = p.retentionWebhookDeliveriesDays
+	if deliveriesDays <= 0 {
+		deliveriesDays = 30
+	}
+	softDeleteDays = p.retentionSoftDeleteDays
+	if softDeleteDays <= 0 {
+		softDeleteDays = 30
+	}
+	auditLogsDays = p.retentionAuditLogsDays
+	if auditLogsDays <= 0 {
+		auditLogsDays = 90
+	}
+	batchSize = p.retentionBatchSize
+	if batchSize <= 0 {
+		batchSize = 1000
+	}
+	return deliveriesDays, softDeleteDays, auditLogsDays, batchSize
+}
+
+func (p *RedisTaskProcessor) purgeInBatches(table string, batchSize int32, fn func(limit int32) (int64, error)) (int64, error) {
+	var total int64
+	for {
+		deleted, err := fn(batchSize)
+		if err != nil {
+			return total, err
+		}
+		if deleted > 0 {
+			total += deleted
+			if p.metrics != nil && p.metrics.RetentionPurgedRowsTotal != nil {
+				p.metrics.RetentionPurgedRowsTotal.WithLabelValues(table).Add(float64(deleted))
+			}
+		}
+		if deleted < int64(batchSize) {
+			break
+		}
+	}
+	return total, nil
 }
 
 // ProcessScanDueTasks queries tasks approaching their deadline (within the next 24 hours) and fans out individual reminder tasks.
