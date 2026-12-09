@@ -122,7 +122,7 @@ func main() {
 
 	store := repository.NewStore(pool)
 	passwordHasher := hasher.NewBcryptHasher(12)
-	authService := service.NewAuthService(
+	authService, err := service.NewAuthService(
 		store,
 		passwordHasher,
 		tokenMaker,
@@ -130,6 +130,10 @@ func main() {
 		cfg.JWTRefreshExpiration,
 		service.WithLockoutPolicy(cfg.AuthLockoutThreshold, cfg.AuthLockoutDuration, cfg.AuthLockoutWindow),
 	)
+	if err != nil {
+		log.Error("Failed to initialize auth service", "error", err)
+		os.Exit(1)
+	}
 	userService := service.NewUserService(
 		store,
 		cacheStore,

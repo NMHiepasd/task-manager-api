@@ -66,7 +66,7 @@ func TestIntegration_DeleteAccount_AnonymizesUserAndPreservesSharedRecords(t *te
 	tokenMaker, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authSvc := service.NewAuthService(
+	authSvc, err := service.NewAuthService(
 		testStore,
 		pwdHasher,
 		tokenMaker,
@@ -74,6 +74,7 @@ func TestIntegration_DeleteAccount_AnonymizesUserAndPreservesSharedRecords(t *te
 		24*time.Hour,
 		service.WithLockoutPolicy(5, 15*time.Minute, 15*time.Minute),
 	)
+	require.NoError(t, err)
 	dist := &recordingDeleteStorageDistributor{}
 	userSvc := service.NewUserService(testStore, cache.NewNoopCache(), service.WithUserPasswordHasher(pwdHasher))
 	if d, ok := userSvc.(interface{ SetTaskDistributor(worker.TaskDistributor) }); ok {
@@ -238,7 +239,7 @@ func TestIntegration_ExportData_ScopedToCallerOnly_And_RateLimited(t *testing.T)
 	tokenMaker, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authSvc := service.NewAuthService(
+	authSvc, err := service.NewAuthService(
 		testStore,
 		pwdHasher,
 		tokenMaker,
@@ -246,6 +247,7 @@ func TestIntegration_ExportData_ScopedToCallerOnly_And_RateLimited(t *testing.T)
 		24*time.Hour,
 		service.WithLockoutPolicy(5, 15*time.Minute, 15*time.Minute),
 	)
+	require.NoError(t, err)
 	userSvc := service.NewUserService(testStore, cache.NewNoopCache(), service.WithUserPasswordHasher(pwdHasher))
 
 	regA, err := authSvc.Register(ctx, service.RegisterInput{
@@ -354,7 +356,7 @@ func TestIntegration_DeleteAccount_OwnedProjectsPolicy(t *testing.T) {
 	tokenMaker, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authSvc := service.NewAuthService(
+	authSvc, err := service.NewAuthService(
 		testStore,
 		pwdHasher,
 		tokenMaker,
@@ -362,6 +364,7 @@ func TestIntegration_DeleteAccount_OwnedProjectsPolicy(t *testing.T) {
 		24*time.Hour,
 		service.WithLockoutPolicy(5, 15*time.Minute, 15*time.Minute),
 	)
+	require.NoError(t, err)
 	userSvc := service.NewUserService(testStore, cache.NewNoopCache(), service.WithUserPasswordHasher(pwdHasher))
 
 	ownerPass := "OwnerPass123!"

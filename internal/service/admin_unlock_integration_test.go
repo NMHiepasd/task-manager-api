@@ -23,7 +23,7 @@ func TestIntegration_AdminUnlockUser_AllowsRelogin(t *testing.T) {
 	tokenMaker, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authSvc := service.NewAuthService(
+	authSvc, err := service.NewAuthService(
 		testStore,
 		pwdHasher,
 		tokenMaker,
@@ -31,6 +31,7 @@ func TestIntegration_AdminUnlockUser_AllowsRelogin(t *testing.T) {
 		24*time.Hour,
 		service.WithLockoutPolicy(5, 15*time.Minute, 15*time.Minute),
 	)
+	require.NoError(t, err)
 	adminSvc := service.NewAdminService(testStore)
 
 	email := "locked-" + uuid.New().String()[:8] + "@example.com"

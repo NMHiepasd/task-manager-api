@@ -93,13 +93,12 @@ func NewAuthService(
 	accessTokenDuration time.Duration,
 	refreshTokenDuration time.Duration,
 	opts ...AuthServiceOption,
-) AuthService {
+) (AuthService, error) {
 	// Precompute dummy hash using the configured hasher so its bcrypt cost and execution time
 	// match real passwords exactly, mitigating user enumeration timing attacks.
 	dummyHash, err := hasher.HashPassword("dummy-password-anti-timing-attack")
 	if err != nil {
-		// Fallback to a valid cost-12 hash if generation fails for any reason
-		dummyHash = "$2a$12$e8Y4V9Xg7b/8W9QZ8W9QZe8Y4V9Xg7b/8W9QZ8W9QZe8Y4V9Xg7b/"
+		return nil, fmt.Errorf("precompute dummy password hash: %w", err)
 	}
 
 	svc := &authService{
@@ -116,7 +115,7 @@ func NewAuthService(
 	for _, opt := range opts {
 		opt(svc)
 	}
-	return svc
+	return svc, nil
 }
 
 // Register registers a new user, hashes password, and issues tokens.

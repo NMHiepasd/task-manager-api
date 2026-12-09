@@ -31,7 +31,7 @@ func TestIntegration_AuditLogs_RoleUpdateUnlockAndAuditorReadOnly(t *testing.T) 
 	tokenMaker, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authSvc := service.NewAuthService(
+	authSvc, err := service.NewAuthService(
 		testStore,
 		pwdHasher,
 		tokenMaker,
@@ -39,6 +39,7 @@ func TestIntegration_AuditLogs_RoleUpdateUnlockAndAuditorReadOnly(t *testing.T) 
 		24*time.Hour,
 		service.WithLockoutPolicy(5, 15*time.Minute, 15*time.Minute),
 	)
+	require.NoError(t, err)
 	adminSvc := service.NewAdminService(testStore)
 
 	// Create admin actor, auditor, and target user in PostgreSQL

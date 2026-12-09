@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"task-manager-api/internal/repository"
 	"task-manager-api/pkg/hasher"
 	"task-manager-api/pkg/token"
@@ -501,7 +502,9 @@ func setupTestAuthService(t *testing.T, mock *mockQuerier) AuthService {
 	tm, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	return NewAuthService(mock, h, tm, 15*time.Minute, 7*24*time.Hour)
+	svc, err := NewAuthService(mock, h, tm, 15*time.Minute, 7*24*time.Hour)
+	require.NoError(t, err)
+	return svc
 }
 
 func TestAuthService_Register_Success(t *testing.T) {
@@ -686,9 +689,10 @@ func TestAuthService_Login_CustomLockoutPolicyPassedToRepo(t *testing.T) {
 	tm, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authSvc := NewAuthService(mock, h, tm, 15*time.Minute, 7*24*time.Hour,
+	authSvc, err := NewAuthService(mock, h, tm, 15*time.Minute, 7*24*time.Hour,
 		WithLockoutPolicy(3, 30*time.Minute, 10*time.Minute),
 	)
+	require.NoError(t, err)
 
 	_, err = authSvc.Login(context.Background(), LoginInput{
 		Email:    "policy@example.com",
@@ -724,7 +728,8 @@ func TestAuthService_Login_AccountLocked_DummyTimingDefense(t *testing.T) {
 	tm, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authService := NewAuthService(mock, tracker, tm, 15*time.Minute, 7*24*time.Hour)
+	authService, err := NewAuthService(mock, tracker, tm, 15*time.Minute, 7*24*time.Hour)
+	require.NoError(t, err)
 
 	_, err = authService.Login(context.Background(), LoginInput{
 		Email:    "locked@example.com",
@@ -769,7 +774,8 @@ func TestAuthService_Login_UniformFailureAcrossThreeScenarios(t *testing.T) {
 	tm, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authSvc := NewAuthService(mock, tracker, tm, 15*time.Minute, 7*24*time.Hour)
+	authSvc, err := NewAuthService(mock, tracker, tm, 15*time.Minute, 7*24*time.Hour)
+	require.NoError(t, err)
 
 	scenarios := []struct {
 		name     string
@@ -896,7 +902,8 @@ func TestAuthService_Login_TimingAttackDefense(t *testing.T) {
 	tm, err := token.NewJWTMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
 
-	authService := NewAuthService(mock, tracker, tm, 15*time.Minute, 7*24*time.Hour)
+	authService, err := NewAuthService(mock, tracker, tm, 15*time.Minute, 7*24*time.Hour)
+	require.NoError(t, err)
 
 	_, err = authService.Login(context.Background(), LoginInput{
 		Email:    "nonexistent@example.com",
@@ -909,6 +916,25 @@ func TestAuthService_Login_TimingAttackDefense(t *testing.T) {
 	cost, err := bcrypt.Cost([]byte(tracker.lastComparedHash))
 	require.NoError(t, err)
 	require.Equal(t, bcrypt.MinCost, cost, "Dummy hash cost must match the configured hasher cost")
+}
+
+type failingHasher struct {
+	hasher.PasswordHasher
+	err error
+}
+
+func (f *failingHasher) HashPassword(_ string) (string, error) {
+	return "", f.err
+}
+
+func TestNewAuthService_HasherError(t *testing.T) {
+	tm, err := token.NewJWTMaker("12345678901234567890123456789012")
+	require.NoError(t, err)
+
+	hashErr := errors.New("bcrypt entropy failure")
+	svc, err := NewAuthService(&mockQuerier{}, &failingHasher{err: hashErr}, tm, 15*time.Minute, 7*24*time.Hour)
+	require.Nil(t, svc)
+	require.ErrorIs(t, err, hashErr)
 }
 
 func TestAuthService_RefreshToken_Rotation(t *testing.T) {
