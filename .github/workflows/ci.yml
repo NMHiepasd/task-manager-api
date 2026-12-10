@@ -180,11 +180,8 @@ jobs:
           go test -v -race -short -coverprofile=coverage.out -covermode=atomic ./...
           go tool cover -html=coverage.out -o coverage.html
 
-      - name: Verify Service Layer Coverage Threshold (>= 65%)
-        run: |
-          SERVICE_COV=$(go test -short -cover ./internal/service/... | awk '/coverage:/ {print $5}' | tr -d '%')
-          echo "Service layer coverage: ${SERVICE_COV}% (minimum required: 65.0%)"
-          awk -v cov="$SERVICE_COV" 'BEGIN { if (cov+0 < 65.0) { print "ERROR: Service layer coverage " cov "% is below threshold 65.0%"; exit 1 } else { print "SUCCESS: Service layer coverage meets threshold" } }'
+      - name: Verify Package & Critical File Coverage Thresholds
+        run: bash scripts/check-coverage.sh coverage.out coverage-by-package.txt
 
       - name: Upload Coverage Reports
         uses: actions/upload-artifact@v4.6.1
@@ -194,6 +191,7 @@ jobs:
           path: |
             coverage.out
             coverage.html
+            coverage-by-package.txt
           retention-days: 14
 
       - name: Run Integration Tests (Testcontainers)
