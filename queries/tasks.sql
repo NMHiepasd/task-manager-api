@@ -115,7 +115,7 @@ LIMIT $2;
 -- name: UnassignTasksByProjectAndUser :exec
 UPDATE tasks
 SET assignee_id = NULL
-WHERE project_id = $1 AND assignee_id = $2;
+WHERE project_id = $1 AND assignee_id = $2 AND deleted_at IS NULL;
 
 -- name: PurgeExpiredSoftDeletedTasks :execrows
 -- soft-delete-ignored(tasks): retention job intentionally hard-purges expired soft-deleted tasks

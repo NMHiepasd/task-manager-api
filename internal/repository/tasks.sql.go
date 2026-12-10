@@ -445,7 +445,7 @@ func (q *Queries) SoftDeleteTask(ctx context.Context, id uuid.UUID) error {
 const unassignTasksByProjectAndUser = `-- name: UnassignTasksByProjectAndUser :exec
 UPDATE tasks
 SET assignee_id = NULL
-WHERE project_id = $1 AND assignee_id = $2
+WHERE project_id = $1 AND assignee_id = $2 AND deleted_at IS NULL
 `
 
 type UnassignTasksByProjectAndUserParams struct {

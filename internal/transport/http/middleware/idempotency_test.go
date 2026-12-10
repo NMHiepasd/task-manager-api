@@ -1071,3 +1071,48 @@ func TestIdempotency_ReReserveUniqueViolation_Returns409(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code)
 	assert.Contains(t, rec.Body.String(), "IDEMPOTENCY_IN_PROGRESS")
 }
+
+type mockUniqueThenErrNoRowsQuerier struct {
+	*mockIdempotencyQuerier
+}
+
+func (m *mockUniqueThenErrNoRowsQuerier) CreateIdempotencyKey(_ context.Context, _ repository.CreateIdempotencyKeyParams) error {
+	return &pgconn.PgError{Code: "23505"}
+}
+
+func (m *mockUniqueThenErrNoRowsQuerier) GetIdempotencyKey(_ context.Context, _ repository.GetIdempotencyKeyParams) (repository.IdempotencyKey, error) {
+	return repository.IdempotencyKey{}, pgx.ErrNoRows
+}
+
+func TestIdempotency_UniqueViolationThenErrNoRows_Returns409(t *testing.T) {
+	mock := &mockUniqueThenErrNoRowsQuerier{mockIdempotencyQuerier: newMockIdempotencyQuerier()}
+	userID := uuid.New()
+	path := "/api/v1/tasks"
+	handlerCalled := false
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set(middleware.AuthorizationUserIDKey, userID)
+		c.Set(middleware.AuthorizationPayloadKey, &token.UserClaims{
+			UserID: userID,
+			Role:   "user",
+		})
+		c.Next()
+	})
+	router.Use(middleware.Idempotency(mock))
+	router.POST(path, func(c *gin.Context) {
+		handlerCalled = true
+		c.JSON(http.StatusCreated, gin.H{"status": "created"})
+	})
+
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{"title":"Race ErrNoRows"}`))
+	req.Header.Set("Idempotency-Key", uuid.NewString())
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	assert.False(t, handlerCalled)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Header().Get("Content-Type"), "application/problem+json")
+	assert.Contains(t, rec.Body.String(), "IDEMPOTENCY_IN_PROGRESS")
+}

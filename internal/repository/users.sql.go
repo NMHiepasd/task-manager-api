@@ -419,7 +419,7 @@ SET failed_login_attempts = CASE
         ELSE NULL
     END,
     updated_at = CURRENT_TIMESTAMP
-WHERE id = $4
+WHERE id = $4 AND deleted_at IS NULL
 RETURNING failed_login_attempts, locked_until
 `
 
@@ -452,7 +452,7 @@ UPDATE users
 SET failed_login_attempts = 0,
     locked_until = NULL,
     updated_at = CURRENT_TIMESTAMP
-WHERE id = $1
+WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) ResetFailedLogin(ctx context.Context, id uuid.UUID) error {

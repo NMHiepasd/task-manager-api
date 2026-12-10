@@ -64,7 +64,7 @@ var (
 	deletedAtColRe     = regexp.MustCompile(`(?i)^\s*deleted_at\s+`)
 	queryNameRe        = regexp.MustCompile(`^\s*--\s*name:\s*([A-Za-z0-9_]+)\s*:`)
 	ignoreAnnotationRe = regexp.MustCompile(`^\s*--\s*soft-delete-ignored\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)\s*:(.*)$`)
-	fromJoinRe         = regexp.MustCompile(`(?i)\b(?:FROM|JOIN)\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s+(?:AS\s+)?([a-zA-Z_][a-zA-Z0-9_]*))?`)
+	tableRefRe         = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|UPDATE)\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s+(?:AS\s+)?([a-zA-Z_][a-zA-Z0-9_]*))?`)
 	sqlLineCommentRe   = regexp.MustCompile(`--[^\n]*`)
 	sqlStringLitRe     = regexp.MustCompile(`'[^']*'`)
 )
@@ -164,7 +164,7 @@ func lintQueryBlock(relPath string, block sqlcBlock, softDeleteTables map[string
 	var refs []tableRef
 	seen := make(map[string]bool)
 
-	for _, m := range fromJoinRe.FindAllStringSubmatch(cleaned, -1) {
+	for _, m := range tableRefRe.FindAllStringSubmatch(cleaned, -1) {
 		tbl := strings.ToLower(m[1])
 		if !softDeleteTables[tbl] {
 			continue
@@ -213,4 +213,24 @@ func hasDeletedAtFilter(sqlText, table, alias string, singleSoftDeleteRef bool) 
 		return unqualifiedRe.MatchString(sqlText)
 	}
 	return false
+}
+
+func TestLintQueryBlock_UpdateSoftDeleteTable(t *testing.T) {
+	tables := map[string]bool{"tasks": true}
+
+	missing := lintQueryBlock("queries/tasks.sql", sqlcBlock{
+		name: "UpdateTaskUnsafe",
+		raw:  "-- name: UpdateTaskUnsafe :exec\nUPDATE tasks SET title = $2 WHERE id = $1;\n",
+	}, tables)
+	if len(missing) != 1 {
+		t.Fatalf("expected 1 lint issue for UPDATE missing deleted_at IS NULL, got %d: %v", len(missing), missing)
+	}
+
+	ok := lintQueryBlock("queries/tasks.sql", sqlcBlock{
+		name: "UpdateTaskSafe",
+		raw:  "-- name: UpdateTaskSafe :exec\nUPDATE tasks SET title = $2 WHERE id = $1 AND deleted_at IS NULL;\n",
+	}, tables)
+	if len(ok) != 0 {
+		t.Fatalf("expected 0 lint issues for safe UPDATE, got %v", ok)
+	}
 }
