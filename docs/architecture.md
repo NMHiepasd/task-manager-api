@@ -60,7 +60,7 @@ flowchart TB
     API --> MinIO
     Backup -->|"pg_dump (backup_ro) + mc mirror"| DB
     Backup --> MinIO
-    Backup -.->|"backups_prod (rw) + backup_metrics_prod"| Offsite
+    Backup -.->|"backups_prod (rw/ro) + isolated metrics volumes"| Offsite
     Prom --> API
     Prom --> Backup
     Prom --> AM

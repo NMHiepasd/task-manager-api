@@ -273,6 +273,7 @@ services:
     volumes:
       - backups_prod:/backups
       - backup_metrics_prod:/var/lib/backup-metrics
+      - offsite_metrics_prod:/var/lib/backup-metrics/offsite:ro
     depends_on:
       db:
         condition: service_healthy
@@ -314,11 +315,17 @@ services:
       BACKUP_REMOTE_RETENTION_DAYS: ${BACKUP_REMOTE_RETENTION_DAYS:-30}
       BACKUP_OFFSITE_MAX_AGE_HOURS: ${BACKUP_OFFSITE_MAX_AGE_HOURS:-28}
       BACKUP_OFFSITE_RUN_ON_STARTUP: ${BACKUP_OFFSITE_RUN_ON_STARTUP:-true}
-      BACKUP_OFFSITE_MARKER_FILE: /var/lib/backup-metrics/last_offsite_success
+      BACKUP_METRICS_DIR: /var/lib/offsite-metrics
+      BACKUP_OFFSITE_MARKER_FILE: /var/lib/offsite-metrics/last_offsite_success
     volumes:
       - backups_prod:/backups:ro
-      - backup_metrics_prod:/var/lib/backup-metrics
-      - ./deploy/offsite-sync/secrets/rclone.conf:/etc/rclone/rclone.conf:ro
+      - offsite_metrics_prod:/var/lib/offsite-metrics
+      - type: bind
+        source: ./deploy/offsite-sync/secrets/rclone.conf
+        target: /etc/rclone/rclone.conf
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       backup:
         condition: service_started
@@ -339,6 +346,7 @@ volumes:
   miniodata_prod:
   backups_prod:
   backup_metrics_prod:
+  offsite_metrics_prod:
 
 networks:
   frontend:

@@ -1,7 +1,7 @@
 FROM alpine:3.21
 
 RUN apk add --no-cache bash coreutils tzdata busybox-extras ca-certificates rclone && \
-    mkdir -p /var/lib/backup-metrics /etc/rclone
+    mkdir -p /var/lib/offsite-metrics /etc/rclone
 
 COPY deploy/offsite-sync/sync.sh /usr/local/bin/sync.sh
 COPY deploy/offsite-sync/prune-remote.sh /usr/local/bin/prune-remote.sh

@@ -42,7 +42,7 @@ scrape_configs:
       - targets: ["backup:9105"]
 
   - job_name: "backup-offsite"
-    metrics_path: "/offsite"
+    metrics_path: "/offsite/metrics"
     static_configs:
       - targets: ["backup:9105"]
 

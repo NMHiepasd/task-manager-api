@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BACKUP_OFFSITE_MARKER_FILE="${BACKUP_OFFSITE_MARKER_FILE:-/var/lib/backup-metrics/last_offsite_success}"
+BACKUP_OFFSITE_MARKER_FILE="${BACKUP_OFFSITE_MARKER_FILE:-/var/lib/offsite-metrics/last_offsite_success}"
 BACKUP_OFFSITE_MAX_AGE_HOURS="${BACKUP_OFFSITE_MAX_AGE_HOURS:-28}"
 
 if ! [[ "$BACKUP_OFFSITE_MAX_AGE_HOURS" =~ ^[0-9]+$ ]]; then

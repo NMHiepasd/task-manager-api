@@ -322,7 +322,8 @@ Follow this exact sequence when rebuilding the single-node production stack on a
 
 1. **Stage secrets and encryption key (do not commit):**
    - Clone the repository and create `.env` from `.env.example` with production secrets (`DB_PASSWORD`, `BACKUP_DB_PASSWORD`, `BACKUP_AGE_RECIPIENT`, `JWT_SECRET`, `REDIS_PASSWORD`, `CACHE_REDIS_PASSWORD`, `S3_SECRET_KEY`, `WEBHOOK_ENCRYPTION_KEYS`, `RCLONE_REMOTE`).
-   - Create `deploy/offsite-sync/secrets/rclone.conf` and `deploy/alertmanager/secrets/slack_webhook_url`.
+   - Create `deploy/offsite-sync/secrets/rclone.conf` (from `rclone.conf.example`) and `deploy/alertmanager/secrets/slack_webhook_url`. `docker-compose.prod.yml` mounts `rclone.conf` with `bind.create_host_path: false` and `offsite-sync/entrypoint.sh` exits immediately with a clear error if `rclone.conf` is missing, empty, or accidentally created as a directory.
+   - Metrics volumes are isolated: `backup` writes to `backup_metrics_prod` (`/var/lib/backup-metrics`), while `offsite-sync` writes to `offsite_metrics_prod` (`/var/lib/offsite-metrics`, mounted `:ro` into `backup` at `/var/lib/backup-metrics/offsite` for Prometheus `/offsite/metrics` scraping).
    - Copy your offline `age` private key (`backup-age-key.txt`, mode `0600`) to a temporary operator path (e.g. `/root/backup-age-key.txt`). Delete it from the host after recovery completes.
 
 2. **Download, verify, and decrypt the latest PostgreSQL backup:**
