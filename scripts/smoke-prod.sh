@@ -336,7 +336,7 @@ if [ "${LOCKED_VALID_CODE}" -ne 401 ]; then
     exit 1
 fi
 
-ADMIN_UNLOCK_NOTE="lockout 401 verified; set ADMIN_TOKEN to also verify admin unlock"
+ADMIN_UNLOCK_NOTE=""
 ADMIN_TOK="${ADMIN_TOKEN:-${SMOKE_ADMIN_TOKEN:-}}"
 if [ -z "${ADMIN_TOK}" ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compose.prod.yml ps --status running api -q 2>/dev/null)" ]; then
     # Reset auth rate-limit window on redis-cache so Test 8 admin login + relogin do not trip the 10 req/min IP limit
@@ -363,22 +363,24 @@ if [ -z "${ADMIN_TOK}" ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker 
     fi
     ADMIN_TOK=$(json_extract "data.get('access_token') or data.get('data', {}).get('access_token', '')" < "${TEMP_DIR}/admin_login.json" 2>/dev/null || jq -r '.access_token // .data.access_token' "${TEMP_DIR}/admin_login.json")
 fi
-if [ -n "${ADMIN_TOK}" ] && [ -n "${LOCKOUT_USER_ID}" ]; then
-    UNLOCK_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/admin/users/${LOCKOUT_USER_ID}/unlock" \
-        -H "Authorization: Bearer ${ADMIN_TOK}")
-    if [ "${UNLOCK_CODE}" -ne 200 ]; then
-        echo "FAILED: admin unlock returned HTTP ${UNLOCK_CODE}"
-        exit 1
-    fi
-    RELOGIN_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/login" \
-        -H "Content-Type: application/json" \
-        -d "{\"email\":\"${LOCKOUT_EMAIL}\",\"password\":\"${LOCKOUT_PASS}\"}")
-    if [ "${RELOGIN_CODE}" -ne 200 ]; then
-        echo "FAILED: user could not log in after admin unlock (HTTP ${RELOGIN_CODE})"
-        exit 1
-    fi
-    ADMIN_UNLOCK_NOTE="lockout 401 + admin unlock + relogin 200 verified"
+if [ -z "${ADMIN_TOK}" ] || [ -z "${LOCKOUT_USER_ID}" ]; then
+    echo "FAILED: unable to bootstrap admin via /app/create-admin (is docker compose api running?)"
+    exit 1
 fi
+UNLOCK_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/admin/users/${LOCKOUT_USER_ID}/unlock" \
+    -H "Authorization: Bearer ${ADMIN_TOK}")
+if [ "${UNLOCK_CODE}" -ne 200 ]; then
+    echo "FAILED: admin unlock returned HTTP ${UNLOCK_CODE}"
+    exit 1
+fi
+RELOGIN_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/login" \
+    -H "Content-Type: application/json" \
+    -d "{\"email\":\"${LOCKOUT_EMAIL}\",\"password\":\"${LOCKOUT_PASS}\"}")
+if [ "${RELOGIN_CODE}" -ne 200 ]; then
+    echo "FAILED: user could not log in after admin unlock (HTTP ${RELOGIN_CODE})"
+    exit 1
+fi
+ADMIN_UNLOCK_NOTE="lockout 401 + admin unlock + relogin 200 verified"
 echo "PASSED (${ADMIN_UNLOCK_NOTE})"
 
 # Helper for running SQL against local prod compose DB if available
@@ -573,7 +575,7 @@ elif command -v docker >/dev/null 2>&1 && [ -n "$(docker compose -f docker-compo
         exit 1
     fi
     if [ -n "$(docker compose -f docker-compose.prod.yml ps --status running offsite-sync -q 2>/dev/null)" ]; then
-        if ! docker compose -f docker-compose.prod.yml exec -T backup wget -qO- "http://localhost:9105/offsite" 2>/dev/null | grep -q 'backup_last_offsite_success_timestamp_seconds'; then
+        if ! docker compose -f docker-compose.prod.yml exec -T backup wget -qO- "http://localhost:9106/metrics" 2>/dev/null | grep -q 'backup_last_offsite_success_timestamp_seconds'; then
             echo "FAILED: offsite-sync is running but backup_last_offsite_success_timestamp_seconds metric is missing"
             exit 1
         fi

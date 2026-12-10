@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.4] - 2026-12-10
+
+> **Release Note:** Patch release hardening MinIO off-site backup encryption, transactional retention durability, static SQL/route guardrails, and documentation accuracy with zero added containers and zero infrastructure cost. See [`docs/RELEASE_NOTES_v1.2.4.md`](docs/RELEASE_NOTES_v1.2.4.md).
+
+### Added
+- **Encrypted MinIO Off-Site Backups & Safe Remote Pruning ([ADR-0027](docs/adr/0027-minio-offsite-backup-format.md))**: `scripts/backup-minio.sh` packs and client-side encrypts MinIO snapshots into `*.tar.gz.age` + `.sha256`; `deploy/offsite-sync/sync.sh` refuses unencrypted MinIO artifacts; `deploy/offsite-sync/prune-remote.sh` prunes by snapshot filename UTC timestamp; `scripts/restore-minio-drill.sh` verifies, decrypts, and restores `.tar.gz.age` archives; added `scripts/test-backup-sync-dry-run.sh`.
+- **Durable Transactional Retention & Batched Purges**: Added migration `000015_pending_object_deletions`, transactional key persistence inside `ProcessCleanupRetentionData`, scheduled `@every 5m` `storage:process_pending_deletions` worker with exponential backoff and max-retry exhaustion metrics (`pending_object_deletions_exhausted`, `pending_object_deletions_errors_total`), `PendingObjectDeletionsStuck` alert rule, batched retention `DELETE`s (`RETENTION_BATCH_SIZE=1000`), env-driven retention windows (`RETENTION_*_DAYS`), and `retention_purged_rows_total{table}`.
+- **Static & Fail-Closed Guardrails**: Added `TestQueriesSoftDeleteLint` (`internal/repository/queries_lint_test.go`), `TestRouter_AllRoutesFailClosed` (`internal/transport/http/router_routes_test.go`), `compose-config-check` CI job, and `.gitattributes` (`*.sh text eol=lf`).
+- **Privacy & Erasure Documentation ([ADR-0028](docs/adr/0028-erasure-and-backup-retention.md))**: Documented deleted-data lifecycle inside immutable encrypted backups, post-restore erasure procedure, and `ExportUserComments` soft-delete filtering policy.
+
+### Fixed
+- **Soft-Delete Query Gaps**: Added `u.deleted_at IS NULL` and active project check to `ListTasksDueSoon`; aligned `ExportUserComments` to exclude comments on soft-deleted tasks/projects.
+- **Auth Startup Hardening**: Removed hardcoded bcrypt dummy hash fallback in `NewAuthService`, returning `(AuthService, error)` fail-fast on startup.
+- **Least-Privilege Backup & Isolation**: Switched `backup` to read-only MinIO credentials (`BACKUP_S3_ACCESS_KEY=backup_s3_ro` / `BACKUP_S3_SECRET_KEY`), isolated `backup_metrics_prod` vs `offsite_metrics_prod` (served on `backup:9105/metrics` and `backup:9106/metrics`), and added `bind.create_host_path: false` + fail-fast `rclone.conf` check in `deploy/offsite-sync/entrypoint.sh`.
+- **Idempotency Race Condition**: Returned `409 Conflict` (`IDEMPOTENCY_IN_PROGRESS`) when `GetIdempotencyKey` hits `pgx.ErrNoRows` during concurrent stale-lock deletion.
+- **Documentation & Smoke Script Accuracy**: Aligned `docs/security.md` and `docs/erd.md` with actual `bcrypt` (cost 12) + JWT `HS256`, added `Out of Scope by Design` and k6 host hardware specs, and enforced `/app/create-admin` lockout unlock without `ADMIN_TOKEN` fallback warnings in `scripts/smoke-prod.{sh,ps1}`.
+
+---
+
 ## [1.2.3] - 2026-12-08
 
 > **Release Note:** Completes single-node production hardening with client-side encrypted off-site backups, host/container monitoring, ADR-0026 account deletion safety, ADR-0025 retention enforcement, Cosign/SBOM supply-chain signing, and portfolio-ready architecture documentation. See [`docs/RELEASE_NOTES_v1.2.3.md`](docs/RELEASE_NOTES_v1.2.3.md) and [`docs/production-readiness.md`](docs/production-readiness.md).

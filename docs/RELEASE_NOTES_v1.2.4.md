@@ -35,7 +35,7 @@ Task Manager API **v1.2.4** is a reliability, security, and correctness patch re
    RETENTION_BATCH_SIZE=1000
    ```
 3. **Isolated Metrics Volume (`offsite_metrics_prod`):**
-   - `docker-compose.prod.yml` introduces `offsite_metrics_prod` for `offsite-sync` (mounted `:ro` at `/var/lib/backup-metrics/offsite` in `backup`); `deploy/prometheus/prometheus.prod.yml` now scrapes `/offsite/metrics`. Recreate `backup`, `offsite-sync`, and `prometheus` containers on upgrade.
+   - `docker-compose.prod.yml` introduces `offsite_metrics_prod` for `offsite-sync` (mounted `:ro` at `/var/lib/offsite-metrics` in `backup` and served on `:9106/metrics`); `deploy/prometheus/prometheus.prod.yml` now scrapes `backup:9106/metrics`. Recreate `backup`, `offsite-sync`, and `prometheus` containers on upgrade.
 4. **Ensure `rclone.conf` File Exists Before Starting `offsite-sync`:**
    - `docker-compose.prod.yml` uses `bind.create_host_path: false` and `offsite-sync/entrypoint.sh` exits immediately if `deploy/offsite-sync/secrets/rclone.conf` is missing, empty, or a directory.
 5. **Apply Migration `000015_pending_object_deletions`:**
@@ -45,6 +45,9 @@ Task Manager API **v1.2.4** is a reliability, security, and correctness patch re
 
 ---
 
-## Verification Evidence
+## Verification Evidence (Candidate Commit `56899f6`, 2026-12-10)
 
-*Candidate verification evidence (smoke suite, security scans, and local restore drills) will be finalized in Task F10 & F11 prior to tagging `v1.2.4`.*
+- **Security Scans (`Windows 11` / Docker `29.10.1` / Go `1.27.4`):** `govulncheck v1.10.0` (`0` vulnerabilities), `gosec` via `golangci-lint v2.15.0` (`0` issues), `Trivy v0.76.2` on `local-image:1.2.4-rc` / `alpine:3.21.10` (`0` High/Critical), `Gitleaks v8.24.0` (`257` commits, `3.25 MB`, `0` leaks) ([`docs/security.md`](security.md#L103-L112)).
+- **Extended Smoke Suite (`scripts/smoke-prod.ps1`, `2026-12-10 08:43:22Z`):** `15/15 PASSED` including strict `/app/create-admin` lockout unlock, 2-replica outbox dedup, `enc:v1:` secrets, and Prometheus targets + `APIDown` alert ([`docs/smoke-test.md`](smoke-test.md#L82-L90)).
+- **PostgreSQL Encrypted Restore Drill (`2026-12-10 08:48:36Z`):** `task_manager_backup_20261210_084723Z.dump.age` (`2.6M`, `101,042` tasks, migration `15`, `dirty=false`, `0` orphans) decrypted in `0s`, restored in `5s` ([`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md)).
+- **MinIO Encrypted Local Restore Drill (`local MinIO remote`, `2026-12-10 08:46:07Z`):** `task-attachments_backup_20261210_084559Z.tar.gz.age` (`4.0K` archive / `33K` extracted, `2` objects, `age v1.4.0`, `rclone 1.69.1`) downloaded in `2s`, decrypted in `0s`, mirrored in `1s`, sample SHA-256 match ([`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md)).

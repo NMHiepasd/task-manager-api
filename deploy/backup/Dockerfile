@@ -6,7 +6,7 @@ RUN CGO_ENABLED=0 go install filippo.io/age/cmd/age@v1.4.0
 FROM alpine:3.21
 
 RUN apk add --no-cache bash postgresql16-client coreutils tzdata busybox-extras && \
-    mkdir -p /var/lib/backup-metrics/offsite
+    mkdir -p /var/lib/backup-metrics /var/lib/offsite-metrics
 
 COPY --from=minio_cli /usr/bin/mc /usr/local/bin/mc
 COPY --from=age_builder /go/bin/age /usr/local/bin/age

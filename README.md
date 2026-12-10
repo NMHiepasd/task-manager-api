@@ -17,7 +17,7 @@
 - **Defense-in-Depth Security:** Anti-IDOR (`404` on unauthorized resources), uniform `401` lockout protection, key-ring AES-256-GCM encryption at rest, and `0` High/Critical findings across `govulncheck`, `gosec`, `Trivy`, and `Gitleaks` ([`docs/security.md`](docs/security.md#L96-L103)).
 - **Measured Performance:** `p95 = 14.28ms` (`< 200ms` threshold) and `p99 = 17.12ms` at `98.87 req/s` with `0.00%` error rate in local k6 load testing on `11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz` ([`docs/performance.md`](docs/performance.md)).
 - **Least-Privilege Off-Site Backups:** `backup` (`backup_ro` + `backup_s3_ro` + `age` encryption, no Docker socket, no Internet) + isolated `offsite-sync` (`rclone copy`, `/backups:ro`), empirically verified at **`5s` DB restore** for 100k+ seeded tasks ([`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md#L33-L35)).
-- **Full Single-Node Observability:** Prometheus RED + DB/Redis + `node_exporter` + `cAdvisor` metrics, provisioned Grafana dashboards, and 23 alert rules verified live to Discord/Slack ([`docs/runbooks/alerts.md`](docs/runbooks/alerts.md#L160-L176)).
+- **Full Single-Node Observability:** Prometheus RED + DB/Redis + `node_exporter` + `cAdvisor` metrics, provisioned Grafana dashboards, and 24 alert rules verified live to Discord/Slack ([`docs/runbooks/alerts.md`](docs/runbooks/alerts.md#L160-L176)).
 
 ---
 
@@ -82,12 +82,12 @@ Full decision records (28 ADRs total) live in [`docs/adr/`](docs/adr):
 
 | Check | Result | Evidence |
 | :--- | :--- | :--- |
-| **govulncheck** | `0` application vulnerabilities (`go1.27.4`) | [`docs/security.md`](docs/security.md#L96-L103) |
-| **gosec** | `0` issues (`golangci-lint --enable-only=gosec`) | [`docs/security.md`](docs/security.md#L96-L103) |
-| **Trivy** | `0` High/Critical OS or Go binary CVEs (`alpine:3.21.10`) | [`docs/security.md`](docs/security.md#L96-L103) |
-| **Gitleaks** | `0` secret leaks across `225` commits (`3.04 MB`) | [`docs/security.md`](docs/security.md#L96-L103) |
+| **govulncheck** | `0` application vulnerabilities (`v1.10.0`, `go1.27.4`) | [`docs/security.md`](docs/security.md#L103-L112) |
+| **gosec** | `0` issues (`golangci-lint v2.15.0 --enable-only=gosec`) | [`docs/security.md`](docs/security.md#L103-L112) |
+| **Trivy** | `0` High/Critical OS or Go binary CVEs (`alpine:3.21.10`) | [`docs/security.md`](docs/security.md#L103-L112) |
+| **Gitleaks** | `0` secret leaks across `257` commits (`3.25 MB`) | [`docs/security.md`](docs/security.md#L103-L112) |
 | **k6 Load Test** | `p95 = 14.28ms`, `p99 = 17.12ms`, `98.87 req/s`, `0.00%` errors (local `i5-1135G7 @ 2.40GHz`) | [`docs/performance.md`](docs/performance.md) |
-| **Local Smoke Suite** | `15/15 PASSED` (2-replica outbox dedup, `enc:v1:`, restore drill, Prometheus alerts) | [`docs/smoke-test.md`](docs/smoke-test.md#L82-L87) |
+| **Local Smoke Suite** | `15/15 PASSED` (2-replica outbox dedup, `enc:v1:`, admin unlock, Prometheus alerts) | [`docs/smoke-test.md`](docs/smoke-test.md#L82-L90) |
 
 ---
 
@@ -96,7 +96,7 @@ Full decision records (28 ADRs total) live in [`docs/adr/`](docs/adr):
 - **Encrypted Off-Site Backups:** Daily `pg_dump` (via read-only role `backup_ro`) encrypted with `age` + MinIO snapshot, replicated via `rclone copy` (`offsite-sync` on `offsite_egress`).
 - **Measured RTO:** Off-site drill on **100k+ seeded tasks** (`2.6M` `.dump.age`) decrypted in `0s` and restored in `5s`; MinIO off-site drill (`13` objects) fetched in `3s` and mirrored in `0s` with SHA-256 match ([`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md)).
 - **One-Step Off-Site Drills:** [`scripts/restore-from-offsite.sh`](scripts/restore-from-offsite.sh) and [`scripts/restore-minio-drill.sh`](scripts/restore-minio-drill.sh); full fresh-host DR procedure in [`docs/runbooks/backup-restore.md`](docs/runbooks/backup-restore.md).
-- **Host & Container Monitoring:** `node_exporter` + `cAdvisor` + 23 alert rules (disk/inode 80%/90%, host RAM, container restart loops, OOM kills, backup staleness) + provisioned Grafana dashboards ([`docs/runbooks/alerts.md`](docs/runbooks/alerts.md)).
+- **Host & Container Monitoring:** `node_exporter` + `cAdvisor` + 24 alert rules (disk/inode 80%/90%, host RAM, container restart loops, OOM kills, backup staleness, stuck MinIO deletions) + provisioned Grafana dashboards ([`docs/runbooks/alerts.md`](docs/runbooks/alerts.md)).
 
 ---
 

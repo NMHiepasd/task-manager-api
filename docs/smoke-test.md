@@ -79,7 +79,16 @@ bash scripts/smoke-prod.sh
 
 ## 4. Execution Evidence & Actual Output Log
 
-### 4.1 Run Record: v1.2.3 Release Candidate Smoke Test
+### 4.1 Run Record: v1.2.4 Release Candidate Smoke Test
+
+* **Date:** `2026-12-10 08:43:22Z`
+* **Git Commit:** `56899f6` (Release Candidate)
+* **Environment:** Local Docker Compose (`docker-compose.prod.yml` + `docker-compose.monitoring.yml`, Windows 11, Docker `29.10.1`, `age v1.4.0`, `rclone 1.69.1`)
+* **Operator:** Automated Smoke Test Suite (`scripts/smoke-prod.ps1`, strict `/app/create-admin` lockout unlock check without `ADMIN_TOKEN` fallback warning)
+* **Result:** `ALL SMOKE TESTS COMPLETED SUCCESSFULLY! [15/15 PASSED]`
+* **Companion Drills on `56899f6`:** Encrypted PostgreSQL `.dump.age` restore (`2.6M`, `101,042` tasks, migration `15`, `0s` decrypt + `5s` restore) and encrypted MinIO `.tar.gz.age` local remote drill (`4.0K` archive / `33K` extracted, `2s` download + `0s` decrypt + `1s` mirror, SHA-256 match) recorded in [`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md).
+
+### 4.2 Historical Run Record: v1.2.3 Release Candidate Smoke Test
 
 * **Date:** `2026-12-07 06:03:02Z`
 * **Git Commit:** `e258f8d` (Release Candidate)

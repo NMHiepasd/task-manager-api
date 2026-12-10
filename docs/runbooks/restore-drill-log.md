@@ -33,6 +33,7 @@ To test a specific dump file:
 | 2026-12-01 14:40:06Z | `4182767` | `task_manager_backup_20261129_105721Z.dump` | 52K | `13` (`dirty=false`) | 1s (total drill: 6s) | PASS |
 | 2026-12-06 15:23:23Z | `e51effb` | `task_manager_backup_20261206_140042Z.dump.age` (off-site) | 320K | `14` (`dirty=false`) | download 5s + decrypt 1s + restore 1s (drill: 11s) | PASS |
 | 2026-12-06 ~15:29Z | `e51effb` | Encrypted off-site dump (100k+ seeded tasks) | 2.6M | `14` (`dirty=false`) | decrypt 0s + restore 5s | PASS |
+| 2026-12-10 08:48:36Z | `56899f6` | `task_manager_backup_20261210_084723Z.dump.age` (local prod `backup`, 101,042 tasks, `age v1.4.0`, Docker `29.10.1`) | 2.6M | `15` (`dirty=false`) | decrypt 0s + restore 5s (drill: 11s) | PASS |
 
 ### Latest Drill Output
 
@@ -66,6 +67,7 @@ Executed via [`scripts/restore-minio-drill.sh`](../../scripts/restore-minio-dril
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-06 15:40:06Z | `e51effb` | `Cloudflare R2` | `rclone 1.69.1`, `mc` | `task-attachments_backup_20261206_152812Z` (legacy plaintext dir) | 13 | 17K | 3s + — + 0s | Match | PASS |
 | 2026-12-10 03:12:17Z | `5aec90d` | `local MinIO remote` | `age v1.4.0`, `rclone 1.69.1`, Docker `29.10.1` | `task-attachments_backup_20261210_031215Z.tar.gz.age` | 2 | 4.0K archive (33K extracted) | 2s + 0s + 1s | Match | PASS |
+| 2026-12-10 08:46:07Z | `56899f6` | `local MinIO remote` | `age v1.4.0`, `rclone 1.69.1`, Docker `29.10.1` | `task-attachments_backup_20261210_084559Z.tar.gz.age` | 2 | 4.0K archive (33K extracted) | 2s + 0s + 1s | Match | PASS |
 
 ### Latest Encrypted MinIO Drill Output (`local MinIO remote`)
 

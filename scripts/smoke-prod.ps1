@@ -297,7 +297,7 @@ try {
         throw "Locked account with valid password must return uniform 401 per ADR-0022, got $lockedValidCode"
     }
 
-    $adminUnlockNote = "lockout 401 verified; set ADMIN_TOKEN to also verify admin unlock"
+    $adminUnlockNote = ""
     $adminTok = if ($env:ADMIN_TOKEN) { $env:ADMIN_TOKEN } else { $env:SMOKE_ADMIN_TOKEN }
     if (-not $adminTok -and (Get-Command docker -ErrorAction SilentlyContinue)) {
         $hasRunningApi = $false
@@ -342,13 +342,14 @@ try {
             $adminTok = if ($adminLoginJson.data.access_token) { $adminLoginJson.data.access_token } else { $adminLoginJson.access_token }
         }
     }
-    if ($adminTok -and $lockoutUserId) {
-        $unlockCode = Invoke-CurlPostJson -Url "$BaseUrl/api/v1/admin/users/$lockoutUserId/unlock" -JsonBody "{}" -Token $adminTok
-        if ($unlockCode -ne "200") { throw "Admin unlock returned HTTP $unlockCode" }
-        $reloginCode = Invoke-CurlPostJson -Url "$BaseUrl/api/v1/auth/login" -JsonBody $lockedValidBody
-        if ($reloginCode -ne "200") { throw "User could not log in after admin unlock (HTTP $reloginCode)" }
-        $adminUnlockNote = "lockout 401 + admin unlock + relogin 200 verified"
+    if (-not $adminTok -or -not $lockoutUserId) {
+        throw "Unable to bootstrap admin via /app/create-admin (is docker compose api running?)"
     }
+    $unlockCode = Invoke-CurlPostJson -Url "$BaseUrl/api/v1/admin/users/$lockoutUserId/unlock" -JsonBody "{}" -Token $adminTok
+    if ($unlockCode -ne "200") { throw "Admin unlock returned HTTP $unlockCode" }
+    $reloginCode = Invoke-CurlPostJson -Url "$BaseUrl/api/v1/auth/login" -JsonBody $lockedValidBody
+    if ($reloginCode -ne "200") { throw "User could not log in after admin unlock (HTTP $reloginCode)" }
+    $adminUnlockNote = "lockout 401 + admin unlock + relogin 200 verified"
     Write-Host "PASSED ($adminUnlockNote)" -ForegroundColor Green
 
     function Invoke-ProdSql {
@@ -687,7 +688,7 @@ try {
             try {
                 $runningOffsite = docker compose -f docker-compose.prod.yml ps --status running offsite-sync -q 2>$null
                 if ($runningOffsite) {
-                    $offsiteMetric = docker compose -f docker-compose.prod.yml exec -T backup wget -qO- "http://localhost:9105/offsite" 2>$null | Out-String
+                    $offsiteMetric = docker compose -f docker-compose.prod.yml exec -T backup wget -qO- "http://localhost:9106/metrics" 2>$null | Out-String
                     if ($offsiteMetric -notmatch "backup_last_offsite_success_timestamp_seconds") {
                         throw "offsite-sync is running but backup_last_offsite_success_timestamp_seconds metric is missing"
                     }

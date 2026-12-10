@@ -12,8 +12,9 @@ if [[ "$BACKUP_RUN_ON_STARTUP" == "true" ]]; then
     /usr/local/bin/run-backup.sh || echo "==> [backup] Initial backup failed; crond will retry on schedule" >&2
 fi
 
-echo "==> [backup] Starting metrics endpoint on :9105"
+echo "==> [backup] Starting metrics endpoints on :9105 (backup) and :9106 (offsite)"
 httpd -p 9105 -h /var/lib/backup-metrics
+httpd -p 9106 -h /var/lib/offsite-metrics
 
 echo "==> [backup] Starting crond with schedule: ${BACKUP_CRON}"
 exec crond -f -l 2 -c "$CRON_DIR"

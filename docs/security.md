@@ -100,7 +100,20 @@ cosign verify \
   ghcr.io/nmhiepasd/task-manager-api:1.2.3
 ```
 
-### 4.1 Security Scan Results Matrix (v1.2.3 Candidate — Audited: 2026-12-07, Commit: `e258f8d`)
+### 4.1 Security Scan Results Matrix (v1.2.4 Candidate — Audited: 2026-12-10, Commit: `56899f6`)
+
+*Environment: Windows 11 + Docker Desktop `29.10.1`, Go `1.27.4`*
+
+| Security Tool | Version | Scan Date | Commit / Target | Findings Count | Severity Breakdown | Status / Resolution |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **govulncheck** | `v1.10.0` (`go1.27.4`) | 2026-12-10 | `56899f6` (`./...`) | **0 vulnerabilities** | 0 Critical, 0 High | 0 vulnerabilities in application code and imported packages (2 uncalled module advisories). |
+| **gosec** | `golangci-lint v2.15.0` (`gosec` analyzer) | 2026-12-10 | `56899f6` (`./...`) | **0 issues** | 0 Critical, 0 High | Verified via `golangci-lint run --enable-only=gosec --timeout=5m`. |
+| **Trivy** | `v0.76.2` | 2026-12-10 | `56899f6` (`local-image:1.2.4-rc` / `alpine:3.21.10`) | **0 container vulnerabilities** | 0 Critical, 0 High | 0 OS vulnerabilities (`alpine 3.21.10`) and 0 Go binary vulnerabilities (`app/server`, `app/create-admin`). |
+| **Gitleaks** | `v8.24.0` | 2026-12-10 | `56899f6` (257 commits scanned) | **0 secret leaks** | 0 Leaks | Full git history (`3.25 MB`, 257 commits) scanned cleanly with `no leaks found` (2 non-secret CI placeholder false positives from `669abb1` explicitly documented in `.gitleaksignore`). |
+
+#### Historical Security Scan Matrices
+
+##### v1.2.3 Candidate Audit (2026-12-07, Commit: `e258f8d`)
 
 | Security Tool | Version | Scan Date | Commit / Target | Findings Count | Severity Breakdown | Status / Resolution |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -108,8 +121,6 @@ cosign verify \
 | **gosec** | `golangci-lint` (`gosec` analyzer) | 2026-12-07 | `e258f8d` (`./...`) | **0 issues** | 0 Critical, 0 High | Verified via `golangci-lint run --enable-only=gosec` on Go 1.27.4. |
 | **Trivy** | `v0.76.2` | 2026-12-07 | `e258f8d` (`local-image:1.2.3-rc` / `alpine:3.21.10`) | **0 container vulnerabilities** | 0 Critical, 0 High | 0 OS vulnerabilities (`alpine 3.21.10`) and 0 Go binary vulnerabilities (`app/server`, `app/create-admin`). |
 | **Gitleaks** | `latest` | 2026-12-07 | `e258f8d` (225 commits scanned) | **0 secret leaks** | 0 Leaks | Full git history (`3.04 MB`, 225 commits) scanned cleanly with `no leaks found`. |
-
-#### Historical Security Scan Matrices
 
 ##### v1.2.2 Candidate Audit (2026-12-04, Commit: `8642e7d`)
 

@@ -273,7 +273,7 @@ services:
     volumes:
       - backups_prod:/backups
       - backup_metrics_prod:/var/lib/backup-metrics
-      - offsite_metrics_prod:/var/lib/backup-metrics/offsite:ro
+      - offsite_metrics_prod:/var/lib/offsite-metrics:ro
     depends_on:
       db:
         condition: service_healthy
