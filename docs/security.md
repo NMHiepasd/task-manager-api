@@ -171,3 +171,13 @@ docker run --rm -v "${PWD}:/path" zricethezav/gitleaks:v8.24.0 detect --source="
 docker build -t task-manager-api:audit -f Dockerfile .
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 image --severity CRITICAL,HIGH --ignore-unfixed task-manager-api:audit
 ```
+
+### 4.3 CodeQL Static Analysis & Alert Triage
+
+GitHub CodeQL runs automatically via [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) on every push/PR to `main` and on a weekly schedule (`cron: "0 4 * * 1"`), uploading SARIF findings for Go to **GitHub Security → Code scanning alerts**.
+
+**Alert Triage Workflow:**
+
+1. **Critical / High (True Positive):** Block merge/release, add a reproducing regression test, fix the root cause, and verify the alert auto-closes on re-scan.
+2. **Medium / Low (True Positive):** Assess exploitability and exposure; fix in the current release when trivial or track with a scoped issue and target milestone.
+3. **False Positive / Mitigated:** Verify compensating controls (e.g., parameterized SQL via `sqlc`, input validation, or RBAC middleware), then dismiss the alert in GitHub Code Scanning with an explicit technical justification (`False positive` or `Used in tests`) for auditability.
