@@ -67,7 +67,7 @@ func (m *mockIdempotencyQuerier) DeleteOldAuditLogs(_ context.Context, _ reposit
 	return 0, nil
 }
 
-func (m *mockIdempotencyQuerier) ListAttachmentKeysForExpiredTasks(_ context.Context, _ pgtype.Timestamptz) ([]string, error) {
+func (m *mockIdempotencyQuerier) ListAttachmentKeysForExpiredTasks(_ context.Context, _ repository.ListAttachmentKeysForExpiredTasksParams) ([]repository.ListAttachmentKeysForExpiredTasksRow, error) {
 	return nil, nil
 }
 

@@ -119,29 +119,43 @@ func (q *Queries) GetTotalAttachmentSizeByUserID(ctx context.Context, userID uui
 }
 
 const listAttachmentKeysForExpiredTasks = `-- name: ListAttachmentKeysForExpiredTasks :many
-SELECT ta.storage_key
+SELECT ta.id, ta.storage_key
 FROM task_attachments ta
 JOIN tasks t ON t.id = ta.task_id
 LEFT JOIN projects p ON p.id = t.project_id
-WHERE (t.deleted_at IS NOT NULL AND t.deleted_at < $1)
-   OR (p.deleted_at IS NOT NULL AND p.deleted_at < $1)
+WHERE ((t.deleted_at IS NOT NULL AND t.deleted_at < $1)
+   OR (p.deleted_at IS NOT NULL AND p.deleted_at < $1))
+  AND ta.id > $2
+ORDER BY ta.id ASC
+LIMIT $3
 `
+
+type ListAttachmentKeysForExpiredTasksParams struct {
+	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
+	CursorID   uuid.UUID          `json:"cursor_id"`
+	BatchLimit int32              `json:"batch_limit"`
+}
+
+type ListAttachmentKeysForExpiredTasksRow struct {
+	ID         uuid.UUID `json:"id"`
+	StorageKey string    `json:"storage_key"`
+}
 
 // soft-delete-ignored(tasks): retention job lists MinIO attachment keys for expired soft-deleted tasks
 // soft-delete-ignored(projects): retention job lists MinIO attachment keys for tasks in expired soft-deleted projects
-func (q *Queries) ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error) {
-	rows, err := q.db.Query(ctx, listAttachmentKeysForExpiredTasks, deletedAt)
+func (q *Queries) ListAttachmentKeysForExpiredTasks(ctx context.Context, arg ListAttachmentKeysForExpiredTasksParams) ([]ListAttachmentKeysForExpiredTasksRow, error) {
+	rows, err := q.db.Query(ctx, listAttachmentKeysForExpiredTasks, arg.DeletedAt, arg.CursorID, arg.BatchLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []ListAttachmentKeysForExpiredTasksRow{}
 	for rows.Next() {
-		var storage_key string
-		if err := rows.Scan(&storage_key); err != nil {
+		var i ListAttachmentKeysForExpiredTasksRow
+		if err := rows.Scan(&i.ID, &i.StorageKey); err != nil {
 			return nil, err
 		}
-		items = append(items, storage_key)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

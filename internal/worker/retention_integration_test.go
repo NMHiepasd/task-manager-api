@@ -271,6 +271,17 @@ func TestIntegration_ProcessCleanupRetentionData_BatchedPurgeAndEnvWindows(t *te
 		require.NoError(t, taskErr)
 		_, err = pool.Exec(ctx, `UPDATE tasks SET deleted_at = NOW() - INTERVAL '15 days' WHERE id = $1`, task.ID)
 		require.NoError(t, err)
+		if i < 3 {
+			_, attErr := store.CreateTaskAttachment(ctx, repository.CreateTaskAttachmentParams{
+				TaskID:      task.ID,
+				UserID:      user.ID,
+				FileName:    fmt.Sprintf("batch-%d.png", i),
+				FileSize:    64,
+				ContentType: "image/png",
+				StorageKey:  fmt.Sprintf("tasks/batch/%d.png", i),
+			})
+			require.NoError(t, attErr)
+		}
 	}
 	recentTask, err := store.CreateTask(ctx, repository.CreateTaskParams{
 		CreatorID: user.ID,
@@ -343,6 +354,10 @@ func TestIntegration_ProcessCleanupRetentionData_BatchedPurgeAndEnvWindows(t *te
 
 	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs`).Scan(&cnt))
 	assert.Equal(t, 1, cnt, "only recent audit log must remain")
+
+	pending, err := store.ListAllPendingObjectDeletions(ctx)
+	require.NoError(t, err)
+	assert.Len(t, pending, 3, "all 3 expired attachments must be queued across multiple batches")
 
 	assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("webhook_deliveries")))
 	assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("tasks")))

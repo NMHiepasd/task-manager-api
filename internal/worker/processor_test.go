@@ -35,7 +35,7 @@ type mockWorkerStore struct {
 	getWebhookByIDFn                  func(ctx context.Context, id uuid.UUID) (repository.Webhook, error)
 	deleteOldProcessedOutboxEventsFn  func(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
 	deleteOldWebhookDeliveriesFn      func(ctx context.Context, arg repository.DeleteOldWebhookDeliveriesParams) (int64, error)
-	listAttachmentKeysForExpiredFn    func(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
+	listAttachmentKeysForExpiredFn    func(ctx context.Context, arg repository.ListAttachmentKeysForExpiredTasksParams) ([]repository.ListAttachmentKeysForExpiredTasksRow, error)
 	insertPendingObjectDeletionsFn    func(ctx context.Context, storageKeys []string) (int64, error)
 	purgeExpiredTasksFn               func(ctx context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error)
 	purgeExpiredProjectsFn            func(ctx context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error)
@@ -101,9 +101,9 @@ func (m *mockWorkerStore) DeleteOldWebhookDeliveries(ctx context.Context, arg re
 	return 0, nil
 }
 
-func (m *mockWorkerStore) ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error) {
+func (m *mockWorkerStore) ListAttachmentKeysForExpiredTasks(ctx context.Context, arg repository.ListAttachmentKeysForExpiredTasksParams) ([]repository.ListAttachmentKeysForExpiredTasksRow, error) {
 	if m.listAttachmentKeysForExpiredFn != nil {
-		return m.listAttachmentKeysForExpiredFn(ctx, deletedAt)
+		return m.listAttachmentKeysForExpiredFn(ctx, arg)
 	}
 	return nil, nil
 }
@@ -134,8 +134,8 @@ type mockTxQuerier struct {
 	store *mockWorkerStore
 }
 
-func (q *mockTxQuerier) ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error) {
-	return q.store.ListAttachmentKeysForExpiredTasks(ctx, deletedAt)
+func (q *mockTxQuerier) ListAttachmentKeysForExpiredTasks(ctx context.Context, arg repository.ListAttachmentKeysForExpiredTasksParams) ([]repository.ListAttachmentKeysForExpiredTasksRow, error) {
+	return q.store.ListAttachmentKeysForExpiredTasks(ctx, arg)
 }
 
 func (q *mockTxQuerier) InsertPendingObjectDeletions(ctx context.Context, storageKeys []string) (int64, error) {
@@ -1186,9 +1186,13 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 				assert.Equal(t, int32(1000), arg.BatchLimit)
 				return 12, nil
 			},
-			listAttachmentKeysForExpiredFn: func(_ context.Context, cutoff pgtype.Timestamptz) ([]string, error) {
-				assert.WithinDuration(t, expected30d, cutoff.Time, 5*time.Second)
-				return []string{"tasks/1/a.txt", "tasks/2/b.png"}, nil
+			listAttachmentKeysForExpiredFn: func(_ context.Context, arg repository.ListAttachmentKeysForExpiredTasksParams) ([]repository.ListAttachmentKeysForExpiredTasksRow, error) {
+				assert.WithinDuration(t, expected30d, arg.DeletedAt.Time, 5*time.Second)
+				assert.Equal(t, int32(1000), arg.BatchLimit)
+				return []repository.ListAttachmentKeysForExpiredTasksRow{
+					{ID: uuid.New(), StorageKey: "tasks/1/a.txt"},
+					{ID: uuid.New(), StorageKey: "tasks/2/b.png"},
+				}, nil
 			},
 			insertPendingObjectDeletionsFn: func(_ context.Context, keys []string) (int64, error) {
 				persistedKeys = append(persistedKeys, keys...)
@@ -1294,6 +1298,34 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 		err := processor.ProcessCleanupRetentionData(context.Background(), NewCleanupRetentionDataTask())
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cleanup old webhook deliveries failed")
+	})
+
+	t.Run("TxRollback_DoesNotIncrementRetentionMetrics", func(t *testing.T) {
+		t.Parallel()
+		appMetrics := metrics.NewMetrics()
+		store := &mockWorkerStore{
+			deleteOldWebhookDeliveriesFn: func(_ context.Context, _ repository.DeleteOldWebhookDeliveriesParams) (int64, error) {
+				return 3, nil
+			},
+			purgeExpiredTasksFn: func(_ context.Context, _ repository.PurgeExpiredSoftDeletedTasksParams) (int64, error) {
+				return 5, nil
+			},
+			purgeExpiredProjectsFn: func(_ context.Context, _ repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error) {
+				return 0, errors.New("projects delete failed")
+			},
+		}
+
+		processor := &RedisTaskProcessor{
+			store:   store,
+			metrics: appMetrics,
+			log:     log,
+		}
+
+		err := processor.ProcessCleanupRetentionData(context.Background(), NewCleanupRetentionDataTask())
+		require.Error(t, err)
+		assert.Equal(t, float64(3), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("webhook_deliveries")))
+		assert.Equal(t, float64(0), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("tasks")))
+		assert.Equal(t, float64(0), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("projects")))
 	})
 }
 

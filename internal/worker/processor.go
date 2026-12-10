@@ -54,7 +54,7 @@ type TaskStore interface {
 	GetWebhookByID(ctx context.Context, id uuid.UUID) (repository.Webhook, error)
 	DeleteOldProcessedOutboxEvents(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
 	DeleteOldWebhookDeliveries(ctx context.Context, arg repository.DeleteOldWebhookDeliveriesParams) (int64, error)
-	ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
+	ListAttachmentKeysForExpiredTasks(ctx context.Context, arg repository.ListAttachmentKeysForExpiredTasksParams) ([]repository.ListAttachmentKeysForExpiredTasksRow, error)
 	PurgeExpiredSoftDeletedTasks(ctx context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error)
 	PurgeExpiredSoftDeletedProjects(ctx context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error)
 	DeleteOldAuditLogs(ctx context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error)
@@ -240,7 +240,7 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 	cutoffSoftDelete := pgtype.Timestamptz{Time: now.Add(-time.Duration(softDeleteDays) * 24 * time.Hour), Valid: true}
 	cutoffAuditLogs := pgtype.Timestamptz{Time: now.Add(-time.Duration(auditLogsDays) * 24 * time.Hour), Valid: true}
 
-	deliveriesDeleted, err := p.purgeInBatches("webhook_deliveries", batchSize, func(limit int32) (int64, error) {
+	deliveriesDeleted, err := p.purgeInBatches(batchSize, func(limit int32) (int64, error) {
 		return p.store.DeleteOldWebhookDeliveries(ctx, repository.DeleteOldWebhookDeliveriesParams{
 			DeliveredAt: cutoffDeliveries,
 			BatchLimit:  limit,
@@ -250,25 +250,44 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 		p.log.Error("Failed to delete old webhook deliveries", "error", err)
 		return fmt.Errorf("cleanup old webhook deliveries failed: %w", err)
 	}
+	p.addRetentionPurgedMetric("webhook_deliveries", deliveriesDeleted)
 
-	var storageKeys []string
+	var attachmentsQueued int
 	var tasksPurged, projectsPurged int64
 	if err := p.store.WithTx(ctx, func(q repository.Querier) error {
-		var txErr error
-		storageKeys, txErr = q.ListAttachmentKeysForExpiredTasks(ctx, cutoffSoftDelete)
-		if txErr != nil {
-			p.log.Error("Failed to list attachment keys for expired soft-deleted tasks", "error", txErr)
-			return fmt.Errorf("list expired attachment keys failed: %w", txErr)
-		}
+		var cursorID uuid.UUID
+		for {
+			rows, txErr := q.ListAttachmentKeysForExpiredTasks(ctx, repository.ListAttachmentKeysForExpiredTasksParams{
+				DeletedAt:  cutoffSoftDelete,
+				CursorID:   cursorID,
+				BatchLimit: batchSize,
+			})
+			if txErr != nil {
+				p.log.Error("Failed to list attachment keys for expired soft-deleted tasks", "error", txErr)
+				return fmt.Errorf("list expired attachment keys failed: %w", txErr)
+			}
+			if len(rows) == 0 {
+				break
+			}
 
-		if len(storageKeys) > 0 {
-			if _, txErr = q.InsertPendingObjectDeletions(ctx, storageKeys); txErr != nil {
+			batchKeys := make([]string, len(rows))
+			for i, r := range rows {
+				batchKeys[i] = r.StorageKey
+			}
+			if _, txErr = q.InsertPendingObjectDeletions(ctx, batchKeys); txErr != nil {
 				p.log.Error("Failed to persist pending object deletions", "error", txErr)
 				return fmt.Errorf("insert pending object deletions failed: %w", txErr)
 			}
+
+			attachmentsQueued += len(rows)
+			cursorID = rows[len(rows)-1].ID
+			if len(rows) < int(batchSize) {
+				break
+			}
 		}
 
-		tasksPurged, txErr = p.purgeInBatches("tasks", batchSize, func(limit int32) (int64, error) {
+		var txErr error
+		tasksPurged, txErr = p.purgeInBatches(batchSize, func(limit int32) (int64, error) {
 			return q.PurgeExpiredSoftDeletedTasks(ctx, repository.PurgeExpiredSoftDeletedTasksParams{
 				DeletedAt:  cutoffSoftDelete,
 				BatchLimit: limit,
@@ -279,7 +298,7 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 			return fmt.Errorf("purge expired soft-deleted tasks failed: %w", txErr)
 		}
 
-		projectsPurged, txErr = p.purgeInBatches("projects", batchSize, func(limit int32) (int64, error) {
+		projectsPurged, txErr = p.purgeInBatches(batchSize, func(limit int32) (int64, error) {
 			return q.PurgeExpiredSoftDeletedProjects(ctx, repository.PurgeExpiredSoftDeletedProjectsParams{
 				DeletedAt:  cutoffSoftDelete,
 				BatchLimit: limit,
@@ -294,8 +313,10 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 	}); err != nil {
 		return err
 	}
+	p.addRetentionPurgedMetric("tasks", tasksPurged)
+	p.addRetentionPurgedMetric("projects", projectsPurged)
 
-	auditLogsDeleted, err := p.purgeInBatches("audit_logs", batchSize, func(limit int32) (int64, error) {
+	auditLogsDeleted, err := p.purgeInBatches(batchSize, func(limit int32) (int64, error) {
 		return p.store.DeleteOldAuditLogs(ctx, repository.DeleteOldAuditLogsParams{
 			CreatedAt:  cutoffAuditLogs,
 			BatchLimit: limit,
@@ -305,13 +326,14 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 		p.log.Error("Failed to delete old audit logs", "error", err)
 		return fmt.Errorf("cleanup old audit logs failed: %w", err)
 	}
+	p.addRetentionPurgedMetric("audit_logs", auditLogsDeleted)
 
 	p.log.Info("ADR-0025 data retention cleanup completed",
 		"deliveries_deleted", deliveriesDeleted,
 		"tasks_purged", tasksPurged,
 		"projects_purged", projectsPurged,
 		"audit_logs_deleted", auditLogsDeleted,
-		"attachments_queued", len(storageKeys),
+		"attachments_queued", attachmentsQueued,
 		"batch_size", batchSize,
 	)
 	return nil
@@ -337,7 +359,13 @@ func (p *RedisTaskProcessor) retentionSettings() (deliveriesDays, softDeleteDays
 	return deliveriesDays, softDeleteDays, auditLogsDays, batchSize
 }
 
-func (p *RedisTaskProcessor) purgeInBatches(table string, batchSize int32, fn func(limit int32) (int64, error)) (int64, error) {
+func (p *RedisTaskProcessor) addRetentionPurgedMetric(table string, deleted int64) {
+	if deleted > 0 && p.metrics != nil && p.metrics.RetentionPurgedRowsTotal != nil {
+		p.metrics.RetentionPurgedRowsTotal.WithLabelValues(table).Add(float64(deleted))
+	}
+}
+
+func (p *RedisTaskProcessor) purgeInBatches(batchSize int32, fn func(limit int32) (int64, error)) (int64, error) {
 	var total int64
 	for {
 		deleted, err := fn(batchSize)
@@ -346,9 +374,6 @@ func (p *RedisTaskProcessor) purgeInBatches(table string, batchSize int32, fn fu
 		}
 		if deleted > 0 {
 			total += deleted
-			if p.metrics != nil && p.metrics.RetentionPurgedRowsTotal != nil {
-				p.metrics.RetentionPurgedRowsTotal.WithLabelValues(table).Add(float64(deleted))
-			}
 		}
 		if deleted < int64(batchSize) {
 			break

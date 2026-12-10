@@ -86,7 +86,7 @@ type Querier interface {
 	ListAllPendingObjectDeletions(ctx context.Context) ([]PendingObjectDeletion, error)
 	// soft-delete-ignored(tasks): retention job lists MinIO attachment keys for expired soft-deleted tasks
 	// soft-delete-ignored(projects): retention job lists MinIO attachment keys for tasks in expired soft-deleted projects
-	ListAttachmentKeysForExpiredTasks(ctx context.Context, deletedAt pgtype.Timestamptz) ([]string, error)
+	ListAttachmentKeysForExpiredTasks(ctx context.Context, arg ListAttachmentKeysForExpiredTasksParams) ([]ListAttachmentKeysForExpiredTasksRow, error)
 	ListAuditLogsKeyset(ctx context.Context, arg ListAuditLogsKeysetParams) ([]AuditLog, error)
 	ListOwnedSharedProjectsForUpdate(ctx context.Context, ownerID uuid.UUID) ([]ListOwnedSharedProjectsForUpdateRow, error)
 	ListProjectMembers(ctx context.Context, projectID uuid.UUID) ([]ListProjectMembersRow, error)

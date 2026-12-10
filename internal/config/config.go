@@ -236,16 +236,16 @@ func (c *Config) Validate(env string) error {
 		}
 	}
 
-	if c.RetentionWebhookDeliveriesDays < 0 {
+	if c.RetentionWebhookDeliveriesDays <= 0 {
 		errs = append(errs, fmt.Errorf("RETENTION_WEBHOOK_DELIVERIES_DAYS must be positive, got %d", c.RetentionWebhookDeliveriesDays))
 	}
-	if c.RetentionSoftDeleteDays < 0 {
+	if c.RetentionSoftDeleteDays <= 0 {
 		errs = append(errs, fmt.Errorf("RETENTION_SOFT_DELETE_DAYS must be positive, got %d", c.RetentionSoftDeleteDays))
 	}
-	if c.RetentionAuditLogsDays < 0 {
+	if c.RetentionAuditLogsDays <= 0 {
 		errs = append(errs, fmt.Errorf("RETENTION_AUDIT_LOGS_DAYS must be positive, got %d", c.RetentionAuditLogsDays))
 	}
-	if c.RetentionBatchSize < 0 {
+	if c.RetentionBatchSize <= 0 {
 		errs = append(errs, fmt.Errorf("RETENTION_BATCH_SIZE must be positive, got %d", c.RetentionBatchSize))
 	}
 

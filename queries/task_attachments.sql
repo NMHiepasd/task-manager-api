@@ -38,10 +38,13 @@ SELECT pg_advisory_xact_lock($1);
 -- name: ListAttachmentKeysForExpiredTasks :many
 -- soft-delete-ignored(tasks): retention job lists MinIO attachment keys for expired soft-deleted tasks
 -- soft-delete-ignored(projects): retention job lists MinIO attachment keys for tasks in expired soft-deleted projects
-SELECT ta.storage_key
+SELECT ta.id, ta.storage_key
 FROM task_attachments ta
 JOIN tasks t ON t.id = ta.task_id
 LEFT JOIN projects p ON p.id = t.project_id
-WHERE (t.deleted_at IS NOT NULL AND t.deleted_at < $1)
-   OR (p.deleted_at IS NOT NULL AND p.deleted_at < $1);
+WHERE ((t.deleted_at IS NOT NULL AND t.deleted_at < @deleted_at)
+   OR (p.deleted_at IS NOT NULL AND p.deleted_at < @deleted_at))
+  AND ta.id > @cursor_id
+ORDER BY ta.id ASC
+LIMIT @batch_limit;
 

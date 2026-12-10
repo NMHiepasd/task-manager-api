@@ -185,7 +185,7 @@ func (m *mockQuerierWithHooks) DeleteOldAuditLogs(context.Context, repository.De
 	return 0, nil
 }
 
-func (m *mockQuerierWithHooks) ListAttachmentKeysForExpiredTasks(context.Context, pgtype.Timestamptz) ([]string, error) {
+func (m *mockQuerierWithHooks) ListAttachmentKeysForExpiredTasks(context.Context, repository.ListAttachmentKeysForExpiredTasksParams) ([]repository.ListAttachmentKeysForExpiredTasksRow, error) {
 	return nil, nil
 }
 

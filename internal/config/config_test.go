@@ -12,23 +12,27 @@ import (
 //nolint:gosec // Test mock configuration
 func validProductionConfig() *config.Config {
 	return &config.Config{
-		AppPort:              8080,
-		AppEnv:               "production",
-		GinMode:              "release",
-		RedisURL:             "redis://:queue-pass@redis-queue:6379/0",
-		RedisPassword:        "super-secure-production-redis-password-12345",
-		CacheRedisURL:        "redis://:cache-pass@redis-cache:6379/0",
-		JWTSecret:            "prod-super-secure-random-secret-key-64bytes-very-long!",
-		JWTExpiration:        15 * time.Minute,
-		S3AccessKey:          "actual-prod-access-key-id",
-		S3SecretKey:          "actual-prod-secret-access-key",
-		CORSAllowedOrigins:   []string{"https://app.taskmanager.com", "https://api.taskmanager.com"},
-		RequestTimeout:       30 * time.Second,
-		ServerWriteTimeout:   60 * time.Second,
-		WebhookEncryptionKey: "prod-super-secure-webhook-key-32",
-		AuthLockoutThreshold: 5,
-		AuthLockoutDuration:  15 * time.Minute,
-		AuthLockoutWindow:    15 * time.Minute,
+		AppPort:                        8080,
+		AppEnv:                         "production",
+		GinMode:                        "release",
+		RedisURL:                       "redis://:queue-pass@redis-queue:6379/0",
+		RedisPassword:                  "super-secure-production-redis-password-12345",
+		CacheRedisURL:                  "redis://:cache-pass@redis-cache:6379/0",
+		JWTSecret:                      "prod-super-secure-random-secret-key-64bytes-very-long!",
+		JWTExpiration:                  15 * time.Minute,
+		S3AccessKey:                    "actual-prod-access-key-id",
+		S3SecretKey:                    "actual-prod-secret-access-key",
+		CORSAllowedOrigins:             []string{"https://app.taskmanager.com", "https://api.taskmanager.com"},
+		RequestTimeout:                 30 * time.Second,
+		ServerWriteTimeout:             60 * time.Second,
+		WebhookEncryptionKey:           "prod-super-secure-webhook-key-32",
+		AuthLockoutThreshold:           5,
+		AuthLockoutDuration:            15 * time.Minute,
+		AuthLockoutWindow:              15 * time.Minute,
+		RetentionWebhookDeliveriesDays: 30,
+		RetentionSoftDeleteDays:        30,
+		RetentionAuditLogsDays:         90,
+		RetentionBatchSize:             1000,
 	}
 }
 
@@ -40,17 +44,21 @@ func TestConfig_Validate_ProductionSuccess(t *testing.T) {
 
 func TestConfig_Validate_DevelopmentAllowsDefaults(t *testing.T) {
 	cfg := &config.Config{
-		AppEnv:               "development",
-		JWTSecret:            "change-this-to-a-secure-random-secret-key-in-production",
-		S3AccessKey:          "minioadmin",
-		S3SecretKey:          "minioadmin",
-		CORSAllowedOrigins:   []string{"http://localhost:3000"},
-		RequestTimeout:       30 * time.Second,
-		ServerWriteTimeout:   60 * time.Second,
-		WebhookEncryptionKey: "dev-super-secure-webhook-key-32!",
-		AuthLockoutThreshold: 5,
-		AuthLockoutDuration:  15 * time.Minute,
-		AuthLockoutWindow:    15 * time.Minute,
+		AppEnv:                         "development",
+		JWTSecret:                      "change-this-to-a-secure-random-secret-key-in-production",
+		S3AccessKey:                    "minioadmin",
+		S3SecretKey:                    "minioadmin",
+		CORSAllowedOrigins:             []string{"http://localhost:3000"},
+		RequestTimeout:                 30 * time.Second,
+		ServerWriteTimeout:             60 * time.Second,
+		WebhookEncryptionKey:           "dev-super-secure-webhook-key-32!",
+		AuthLockoutThreshold:           5,
+		AuthLockoutDuration:            15 * time.Minute,
+		AuthLockoutWindow:              15 * time.Minute,
+		RetentionWebhookDeliveriesDays: 30,
+		RetentionSoftDeleteDays:        30,
+		RetentionAuditLogsDays:         90,
+		RetentionBatchSize:             1000,
 	}
 
 	err := cfg.Validate("development")
@@ -515,4 +523,30 @@ func TestConfig_CacheRedisSplit(t *testing.T) {
 		cfg.CacheRedisURL = ""
 		require.NoError(t, cfg.Validate("development"))
 	})
+}
+
+func TestConfig_Validate_RetentionMustBePositive(t *testing.T) {
+	cases := []struct {
+		name   string
+		envKey string
+		mutate func(cfg *config.Config, v int32)
+	}{
+		{"WebhookDeliveriesDays", "RETENTION_WEBHOOK_DELIVERIES_DAYS", func(c *config.Config, v int32) { c.RetentionWebhookDeliveriesDays = int(v) }},
+		{"SoftDeleteDays", "RETENTION_SOFT_DELETE_DAYS", func(c *config.Config, v int32) { c.RetentionSoftDeleteDays = int(v) }},
+		{"AuditLogsDays", "RETENTION_AUDIT_LOGS_DAYS", func(c *config.Config, v int32) { c.RetentionAuditLogsDays = int(v) }},
+		{"BatchSize", "RETENTION_BATCH_SIZE", func(c *config.Config, v int32) { c.RetentionBatchSize = v }},
+	}
+
+	for _, tc := range cases {
+		for _, invalid := range []int32{0, -1} {
+			t.Run(tc.name, func(t *testing.T) {
+				cfg := validProductionConfig()
+				tc.mutate(cfg, invalid)
+				err := cfg.Validate("production")
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.envKey)
+				assert.Contains(t, err.Error(), "must be positive")
+			})
+		}
+	}
 }
