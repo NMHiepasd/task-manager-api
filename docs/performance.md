@@ -295,3 +295,49 @@ docker run --rm --network task-manager-api_frontend -v "${PWD}/scripts/k6:/scrip
 - **Outbox Relay & Transactional Insert:** `POST /api/v1/tasks` writes an `outbox_events` row inside the existing DB transaction (minimal overhead) and offloads Redis/HTTP delivery to the background relay.
 - **Account Lockout:** Login executes `ResetFailedLogin` / `RecordFailedLogin` inside PostgreSQL alongside bcrypt verification (~50–100ms cost dominated by bcrypt cost 12).
 - **DB-Backed Admin RBAC (`VerifyRoleFromDB`):** Only `/api/v1/admin/*` queries `users` per request; regular `/tasks`, `/projects`, `/tags` routes incur zero extra DB queries.
+
+---
+
+## 10. Profiling Case Study (`pprof` + `k6`, v1.2.5 — Task G9)
+
+### Environment & Methodology
+
+- **Date (UTC):** `2026-12-10T17:00:39Z`
+- **Commit:** `b54711f`
+- **Environment:** Local Windows 11 (`11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz`), Go `1.27.4`, Docker `29.10.1`, `grafana/k6:0.54.0`
+- **API Configuration:** `docker compose up -d --build --wait api` with `GIN_MODE=release` and `APP_ENV=development` (keeps `/debug/pprof/` enabled)
+- **Scenario:** `scripts/k6/load-test.js` (`10s` ramp-up → `20s` sustained `25 VUs` → `10s` ramp-down), executed **3 consecutive runs** with a 5s cooldown between runs. During each run, a 25s CPU profile (`/debug/pprof/profile?seconds=25`) and heap profile (`/debug/pprof/heap`) were captured starting at `t = 8s`.
+- **Measurement Caveat:** `k6` and the API/PostgreSQL/Redis containers share the same local host CPU, introducing scheduling jitter and slightly higher latency compared to an isolated load generator.
+
+### k6 Results Across 3 Runs (Median & Deviation)
+
+| Metric | Run 1 | Run 2 | Run 3 | **Median** | **Spread (Min–Max / SD)** |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Throughput (`http_reqs`)** | `96.25 req/s` (`3,964`) | `97.68 req/s` (`4,000`) | `97.27 req/s` (`3,960`) | **`97.27 req/s`** | `96.25–97.68 req/s` (`±0.73`) |
+| **`http_req_duration` avg** | `7.78 ms` | `6.61 ms` | `7.52 ms` | **`7.52 ms`** | `6.61–7.78 ms` (`±0.61 ms`) |
+| **`http_req_duration` p95** | `18.79 ms` | `16.73 ms` | `17.47 ms` | **`17.47 ms`** | `16.73–18.79 ms` (`±1.04 ms`) |
+| **`cache_read_duration_ms` p95** | `8.55 ms` | `6.00 ms` | `7.60 ms` | **`7.60 ms`** | `6.00–8.55 ms` (`±1.29 ms`) |
+| **`list_tasks_duration_ms` p95** | `12.00 ms` | `9.00 ms` | `11.00 ms` | **`11.00 ms`** | `9.00–12.00 ms` (`±1.53 ms`) |
+| **`create_task_duration_ms` p95** | `23.00 ms` | `20.00 ms` | `22.00 ms` | **`22.00 ms`** | `20.00–23.00 ms` (`±1.53 ms`) |
+| **HTTP Failed Rate** | `0.00%` (`0/3,964`) | `0.02%` (`1/4,000`)* | `0.02%` (`1/3,960`)* | **`0.02%`** | `0.00%–0.02%` |
+| **Checks Pass Rate** | `100.00%` | `100.00%` | `100.00%` | **`100.00%`** | `0.00%` |
+
+*\*In Runs 2 and 3, `setup()` re-attempts `POST /api/v1/auth/register` for the existing benchmark user, returning an expected `409 Conflict` (1 request out of ~4,000); all functional `k6` checks passed 100.00%.*
+
+### `pprof` CPU & Heap Findings
+
+1. **CPU Profile (`25s` window per run):**
+   - Total CPU utilization remained low across all runs: **3.48s (13.92%)**, **3.53s (14.12%)**, and **3.96s (15.84%)** — confirming the API is I/O-bound rather than CPU-saturated under 25 VUs.
+   - **Run 1:** `golang.org/x/crypto/blowfish.encryptBlock` accounted for **26.72% flat** (`0.93s`) due to intentional `bcrypt` cost 12 password hashing during initial user setup/login (`docs/security.md`).
+   - **Runs 2 & 3 (steady-state CRUD + cache):** Dominated by Linux network/socket syscalls (`internal/runtime/syscall/linux.Syscall6`: **29.46% / 26.52%**) and Go scheduler synchronization (`runtime.futex`: **11.61% / 14.65%**). No application business-logic function exceeded ~2% flat CPU.
+2. **Heap Allocation Profile (`alloc_space`, cumulative across runs):**
+   - Cumulative allocations grew steadily by ~200–240 MB per ~4,000-request run (~50–60 KB/request):
+     - `internal/repository.(*Queries).ListTasks`: **13.11%–14.41% flat** (**15.12%–18.30% cum**) from scanning 20-row `sqlc` result slices per request.
+     - `internal/service.(*taskService).mapTasksWithTags`: **~11.0% cum** mapping DB models and tags into response DTOs.
+     - OpenTelemetry span/attribute slices (`go.opentelemetry.io/otel/trace`, `attribute`) and `encoding/json/v2` marshaling: **~8%–12% cum** each.
+
+### Conclusion
+
+No artificial micro-optimizations were introduced:
+- Median `p95` latency (`17.47 ms`) is >11x below the `200 ms` SLA target with ~14–16% single-core CPU utilization.
+- The only significant CPU hotspot in Run 1 is `bcrypt` cost 12 by security design, and steady-state load is dominated by PostgreSQL/Redis socket I/O and standard `sqlc`/JSON serialization.
