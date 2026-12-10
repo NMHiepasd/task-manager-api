@@ -104,7 +104,14 @@ func Idempotency(querier repository.Querier) gin.HandlerFunc {
 				})
 				if getErr != nil {
 					if errors.Is(getErr, pgx.ErrNoRows) {
-						c.Next()
+						c.Header("Content-Type", "application/problem+json")
+						c.AbortWithStatusJSON(http.StatusConflict, domain.NewProblem(
+							http.StatusConflict,
+							"A request with this idempotency key is currently processing",
+							"IDEMPOTENCY_IN_PROGRESS",
+							path,
+							reqID,
+						))
 						return
 					}
 					_ = c.Error(getErr)
