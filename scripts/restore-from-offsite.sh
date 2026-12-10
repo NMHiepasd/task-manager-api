@@ -16,7 +16,7 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [--remote <remote:path>] [--keep-files] [--dry-run] [-h|--help]
 
-One-step off-site PostgreSQL restore drill:
+One-step off-site PostgreSQL restore drill (for MinIO off-site restore, see restore-minio-drill.sh):
   1. Locate the newest encrypted (.dump.age) or plaintext (.dump) backup in RCLONE_REMOTE/postgres
   2. Download the backup and its .sha256 checksum via rclone (local binary or Docker fallback)
   3. Run scripts/restore-drill.sh (verify SHA-256, decrypt with age, pg_restore, integrity checks)

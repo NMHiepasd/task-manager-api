@@ -86,7 +86,7 @@ Verify the SHA-256 checksum before restoring:
 > [!IMPORTANT]
 > **Consistency Requirement:** Always take the PostgreSQL dump (`scripts/backup-db.sh`) and the MinIO bucket snapshot (`scripts/backup-minio.sh`) **as close together in time as possible** (ideally back-to-back in the same backup job). If they drift significantly, restored DB `attachments` rows may reference objects that do not exist in the MinIO snapshot, or vice versa.
 
-`scripts/backup-minio.sh` uses `mc mirror` to copy the attachment bucket into a timestamped snapshot directory (`<bucket>_backup_<UTC>`) and prunes older snapshots beyond `BACKUP_RETENTION_COUNT`.
+`scripts/backup-minio.sh` uses `mc mirror` to copy the attachment bucket, packs it into a `.tar.gz` archive, encrypts it client-side with `age` (`*.tar.gz.age` + `.sha256` per [ADR-0027](../adr/0027-minio-offsite-backup-format.md)), and prunes older archives beyond `BACKUP_RETENTION_COUNT`.
 
 ### Environment Variables
 
@@ -100,6 +100,9 @@ Verify the SHA-256 checksum before restoring:
 | `S3_SECRET_KEY` | *(required)* | MinIO secret key (never printed to logs) |
 | `S3_USE_SSL` | `false` | Set `true` for HTTPS endpoints |
 | `DOCKER_NETWORK` | *(auto-detected)* | Docker network for `mc` container when `mc` is not installed locally |
+| `BACKUP_AGE_RECIPIENT` | *(empty)* | `age` public key (`age1...`) to encrypt the archive into `.tar.gz.age` |
+| `BACKUP_ALLOW_UNENCRYPTED` | `false` | Allow unencrypted `.tar.gz` when `BACKUP_AGE_RECIPIENT` is empty |
+| `BACKUP_REQUIRE_ENCRYPTION` | `false` | Fail when `BACKUP_AGE_RECIPIENT` is empty (enforced automatically when `APP_ENV=production`) |
 
 ### Usage Examples
 
@@ -123,12 +126,24 @@ Run from Windows PowerShell (via Git Bash):
 
 ### Restoring MinIO Attachments
 
-Mirror a snapshot back into the target bucket:
+Verify the SHA-256 checksum, decrypt and extract the `.tar.gz.age` archive, then mirror into the target bucket:
 
 ```bash
+cd ./backups/minio
+sha256sum -c task-attachments_backup_YYYYMMDD_HHMMSSZ.tar.gz.age.sha256
+mkdir -p /tmp/minio-restore
+age -d -i /path/to/age-identity.txt task-attachments_backup_YYYYMMDD_HHMMSSZ.tar.gz.age | tar -xzf - -C /tmp/minio-restore
 mc alias set prod http://minio:9000 "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
-mc mirror --overwrite ./backups/minio/task-attachments_backup_YYYYMMDD_HHMMSSZ "prod/${S3_BUCKET_NAME}"
+mc mirror --overwrite /tmp/minio-restore "prod/${S3_BUCKET_NAME}"
 ```
+
+To run an automated end-to-end MinIO off-site restore drill (against an ephemeral local MinIO container):
+
+```bash
+BACKUP_AGE_IDENTITY_FILE=/path/to/age-identity.txt ./scripts/restore-minio-drill.sh --remote localminio:task-manager-backups
+```
+
+> **Measured Archive Size (2026-12-10, `local MinIO remote`, commit `5aec90d`):** `33K` uncompressed attachment fixture (`2` objects) packed & encrypted into a **`4.0K`** `.tar.gz.age` archive (`age v1.4.0`, `rclone 1.69.1`). For already-compressed attachments (JPEG/PNG/PDF), expect ~1:1 size with negligible `age` framing overhead; each day uploads a single encrypted file instead of an unarchived directory tree.
 
 ---
 
@@ -233,8 +248,12 @@ Follow this exact sequence when rebuilding the single-node production stack on a
 4. **Start MinIO and restore attachments:**
    ```bash
    docker compose -f docker-compose.prod.yml up -d minio
-   LATEST_MINIO=$(rclone lsf "${RCLONE_REMOTE}/minio" --config deploy/offsite-sync/secrets/rclone.conf --dirs-only | sort -r | head -n 1)
-   rclone copy "${RCLONE_REMOTE}/minio/${LATEST_MINIO}" /tmp/dr-restore/minio --config deploy/offsite-sync/secrets/rclone.conf
+   LATEST_MINIO=$(rclone lsf "${RCLONE_REMOTE}/minio" --config deploy/offsite-sync/secrets/rclone.conf --files-only | grep -E '\.tar\.gz\.age$' | sort -r | head -n 1)
+   rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_MINIO}" "/tmp/dr-restore/${LATEST_MINIO}" --config deploy/offsite-sync/secrets/rclone.conf
+   rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_MINIO}.sha256" "/tmp/dr-restore/${LATEST_MINIO}.sha256" --config deploy/offsite-sync/secrets/rclone.conf
+   (cd /tmp/dr-restore && sha256sum -c "${LATEST_MINIO}.sha256")
+   mkdir -p /tmp/dr-restore/minio
+   age -d -i "$BACKUP_AGE_IDENTITY_FILE" "/tmp/dr-restore/${LATEST_MINIO}" | tar -xzf - -C /tmp/dr-restore/minio
    # Mirror restored files into MinIO bucket (using mc inside the backup container or host mc):
    docker compose -f docker-compose.prod.yml run --rm --no-deps -v /tmp/dr-restore/minio:/restore:ro backup \
      sh -c 'mc alias set prod "http://${S3_ENDPOINT}" "${S3_ACCESS_KEY}" "${S3_SECRET_KEY}" && mc mb --ignore-existing "prod/${S3_BUCKET_NAME}" && mc mirror --overwrite /restore "prod/${S3_BUCKET_NAME}"'

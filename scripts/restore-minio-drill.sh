@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Automated MinIO off-site restore drill:
-#   1. Download the newest MinIO snapshot from RCLONE_REMOTE/minio/
-#   2. Start an ephemeral MinIO container and mirror objects into a temporary bucket
-#   3. Verify object count and sample SHA-256 checksum match
+# Automated MinIO off-site restore drill (ADR-0027):
+#   1. Locate and download the newest encrypted (.tar.gz.age) or .tar.gz archive + .sha256 from RCLONE_REMOTE/minio/
+#   2. Verify SHA-256 checksum, decrypt with age (using BACKUP_AGE_IDENTITY_FILE), and extract tar.gz
+#   3. Start an ephemeral MinIO container and mirror objects into a temporary bucket
+#   4. Verify object count and sample SHA-256 checksum match
 RCLONE_CONFIG="${RCLONE_CONFIG:-./deploy/offsite-sync/secrets/rclone.conf}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-}"
 RCLONE_IMAGE="${RCLONE_IMAGE:-rclone/rclone:1.69.1}"
 MINIO_IMAGE="${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest@sha256:59953701f8f8d0de81aab456f0b0b6c0a1804119415559bf7ede79d944108879}"
+BACKUP_AGE_IDENTITY_FILE="${BACKUP_AGE_IDENTITY_FILE:-}"
 DRILL_CONTAINER="task_manager_minio_drill_$$"
 TEMP_BUCKET="drill-restore-$$"
 DRY_RUN=false
@@ -19,10 +21,17 @@ usage() {
 Usage: $(basename "$0") [--remote <remote:path>] [--dry-run] [-h|--help]
 
 Run an automated MinIO off-site restore drill against an ephemeral MinIO container:
-  1. Download the newest snapshot directory under RCLONE_REMOTE/minio/
-  2. Start an ephemeral MinIO container and mirror objects to a temporary bucket
-  3. Compare total object count and verify SHA-256 checksum on a sample object
-  4. Clean up container and temp files, then print PASS or FAIL
+  1. Download the newest .tar.gz.age (or .tar.gz) archive + .sha256 under RCLONE_REMOTE/minio/
+  2. Verify SHA-256 checksum, decrypt with age, and extract archive
+  3. Start an ephemeral MinIO container and mirror objects to a temporary bucket
+  4. Compare total object count and verify SHA-256 checksum on a sample object
+  5. Clean up container and temp files, then print PASS or FAIL
+
+Environment variables:
+  RCLONE_REMOTE             Remote target path (e.g. localminio:task-manager-backups)
+  RCLONE_CONFIG             Path to rclone.conf (default: ./deploy/offsite-sync/secrets/rclone.conf)
+  RCLONE_IMAGE              Docker image used when rclone is not installed locally
+  BACKUP_AGE_IDENTITY_FILE  Path to age private identity file (required for .tar.gz.age archives)
 EOF
 }
 
@@ -54,10 +63,11 @@ if [[ -z "$RCLONE_REMOTE" ]]; then
 fi
 
 if [[ "$DRY_RUN" == "true" ]]; then
-    echo "[DRY-RUN] Remote:      ${RCLONE_REMOTE}/minio/"
-    echo "[DRY-RUN] rclone.conf: ${RCLONE_CONFIG}"
-    echo "[DRY-RUN] MinIO image: ${MINIO_IMAGE}"
-    echo "[DRY-RUN] Bucket:      ${TEMP_BUCKET}"
+    echo "[DRY-RUN] Remote:        ${RCLONE_REMOTE}/minio/"
+    echo "[DRY-RUN] rclone.conf:   ${RCLONE_CONFIG}"
+    echo "[DRY-RUN] Identity file: ${BACKUP_AGE_IDENTITY_FILE:-<unset>}"
+    echo "[DRY-RUN] MinIO image:   ${MINIO_IMAGE}"
+    echo "[DRY-RUN] Bucket:        ${TEMP_BUCKET}"
     exit 0
 fi
 
@@ -94,42 +104,93 @@ run_rclone() {
     fi
 }
 
+verify_sha256() {
+    local dir="$1"
+    local checksum_file="$2"
+    if command -v sha256sum >/dev/null 2>&1; then
+        (cd "$dir" && sha256sum -c "$checksum_file" >/dev/null)
+    elif command -v shasum >/dev/null 2>&1; then
+        (cd "$dir" && shasum -a 256 -c "$checksum_file" >/dev/null)
+    else
+        echo "Error: neither sha256sum nor shasum is available" >&2
+        return 1
+    fi
+}
+
 echo "========================================================================"
 echo "  TASK MANAGER API - MINIO OFF-SITE RESTORE DRILL"
 echo "  Date:   $(date -u +"%Y-%m-%d %H:%M:%SZ")"
 echo "  Commit: $(git rev-parse --short HEAD 2>/dev/null || echo "unknown")"
 echo "========================================================================"
 
-echo -n "[1/4] Finding newest MinIO snapshot in '${RCLONE_REMOTE}/minio/'... "
-LATEST_SNAPSHOT="$(
-    run_rclone lsf "${RCLONE_REMOTE}/minio" --dirs-only \
-        | sed 's:/$::' \
+echo -n "[1/5] Finding newest MinIO archive in '${RCLONE_REMOTE}/minio/'... "
+LATEST_ARCHIVE="$(
+    run_rclone lsf "${RCLONE_REMOTE}/minio" --files-only \
+        | grep -E '\.tar\.gz(\.age)?$' \
         | sort -r \
         | head -n 1 \
         | tr -d '\r' || true
 )"
-if [[ -z "$LATEST_SNAPSHOT" ]]; then
-    echo "FAILED (no snapshot directory found)" >&2
+if [[ -z "$LATEST_ARCHIVE" ]]; then
+    echo "FAILED (no .tar.gz or .tar.gz.age archive found)" >&2
     echo "RESULT: FAIL"
     exit 1
 fi
-echo "OK (${LATEST_SNAPSHOT})"
+echo "OK (${LATEST_ARCHIVE})"
 
-echo -n "[2/4] Downloading snapshot from off-site remote... "
+echo -n "[2/5] Downloading archive and checksum from off-site remote... "
 DOWNLOAD_START="$(date +%s)"
-mkdir -p "${WORK_DIR}/snapshot"
 if command -v rclone >/dev/null 2>&1; then
-    run_rclone copy "${RCLONE_REMOTE}/minio/${LATEST_SNAPSHOT}" "${WORK_DIR}/snapshot"
+    run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}" "${WORK_DIR}/${LATEST_ARCHIVE}"
+    run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}.sha256" "${WORK_DIR}/${LATEST_ARCHIVE}.sha256" 2>/dev/null || true
 else
-    run_rclone copy "${RCLONE_REMOTE}/minio/${LATEST_SNAPSHOT}" "/work/snapshot"
+    run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}" "/work/${LATEST_ARCHIVE}"
+    run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}.sha256" "/work/${LATEST_ARCHIVE}.sha256" 2>/dev/null || true
 fi
 DOWNLOAD_END="$(date +%s)"
 DOWNLOAD_SECONDS=$((DOWNLOAD_END - DOWNLOAD_START))
+
+if [[ ! -s "${WORK_DIR}/${LATEST_ARCHIVE}" ]]; then
+    echo "FAILED (downloaded archive is missing or empty)" >&2
+    echo "RESULT: FAIL"
+    exit 1
+fi
+ARCHIVE_SIZE="$(du -sh "${WORK_DIR}/${LATEST_ARCHIVE}" | cut -f1)"
+echo "OK (${ARCHIVE_SIZE}, ${DOWNLOAD_SECONDS}s)"
+
+echo -n "[3/5] Verifying checksum, decrypting, and extracting archive... "
+DECRYPT_START="$(date +%s)"
+if [[ -f "${WORK_DIR}/${LATEST_ARCHIVE}.sha256" ]]; then
+    if ! verify_sha256 "$WORK_DIR" "${LATEST_ARCHIVE}.sha256"; then
+        echo "FAILED (SHA-256 mismatch)" >&2
+        echo "RESULT: FAIL"
+        exit 1
+    fi
+fi
+
+mkdir -p "${WORK_DIR}/snapshot"
+if [[ "$LATEST_ARCHIVE" == *.age ]]; then
+    if [[ -z "$BACKUP_AGE_IDENTITY_FILE" || ! -f "$BACKUP_AGE_IDENTITY_FILE" ]]; then
+        echo "FAILED (BACKUP_AGE_IDENTITY_FILE is required to decrypt ${LATEST_ARCHIVE})" >&2
+        echo "RESULT: FAIL"
+        exit 1
+    fi
+    if ! command -v age >/dev/null 2>&1; then
+        echo "FAILED (age CLI not found in PATH)" >&2
+        echo "RESULT: FAIL"
+        exit 1
+    fi
+    age -d -i "$BACKUP_AGE_IDENTITY_FILE" "${WORK_DIR}/${LATEST_ARCHIVE}" | tar -xzf - -C "${WORK_DIR}/snapshot"
+else
+    tar -xzf "${WORK_DIR}/${LATEST_ARCHIVE}" -C "${WORK_DIR}/snapshot"
+fi
+DECRYPT_END="$(date +%s)"
+DECRYPT_SECONDS=$((DECRYPT_END - DECRYPT_START))
 SNAPSHOT_SIZE="$(du -sh "${WORK_DIR}/snapshot" | cut -f1)"
 LOCAL_COUNT="$(find "${WORK_DIR}/snapshot" -type f | wc -l | tr -d ' ')"
-echo "OK (${LOCAL_COUNT} objects, ${SNAPSHOT_SIZE}, ${DOWNLOAD_SECONDS}s)"
+echo "OK (${LOCAL_COUNT} objects, archive=${ARCHIVE_SIZE}, extracted=${SNAPSHOT_SIZE}, ${DECRYPT_SECONDS}s)"
 
-echo -n "[3/4] Starting ephemeral MinIO & mirroring to '${TEMP_BUCKET}'... "
+echo -n "[4/5] Starting ephemeral MinIO & mirroring to '${TEMP_BUCKET}'... "
 HOST_SNAPSHOT="${WORK_DIR}/snapshot"
 if command -v cygpath >/dev/null 2>&1; then
     HOST_SNAPSHOT="$(cygpath -w "$HOST_SNAPSHOT")"
@@ -165,7 +226,7 @@ RESTORE_END="$(date +%s)"
 RESTORE_SECONDS=$((RESTORE_END - RESTORE_START))
 echo "OK (${RESTORE_SECONDS}s)"
 
-echo -n "[4/4] Verifying object count and sample SHA-256 checksum... "
+echo -n "[5/5] Verifying object count and sample SHA-256 checksum... "
 RESTORED_COUNT="$(docker exec "$DRILL_CONTAINER" sh -c "mc ls --recursive drill/${TEMP_BUCKET} | wc -l" | tr -d ' \r')"
 if [[ "$LOCAL_COUNT" != "$RESTORED_COUNT" ]]; then
     echo "FAILED (expected ${LOCAL_COUNT} objects, got ${RESTORED_COUNT})" >&2
@@ -188,5 +249,5 @@ fi
 echo "OK (objects=${RESTORED_COUNT}, sample=${SAMPLE_STATUS})"
 
 echo "========================================================================"
-echo "RESULT: PASS (snapshot=${LATEST_SNAPSHOT}, objects=${RESTORED_COUNT}, size=${SNAPSHOT_SIZE}, download_seconds=${DOWNLOAD_SECONDS}s, restore_seconds=${RESTORE_SECONDS}s)"
+echo "RESULT: PASS (archive=${LATEST_ARCHIVE}, objects=${RESTORED_COUNT}, archive_size=${ARCHIVE_SIZE}, extracted_size=${SNAPSHOT_SIZE}, download_seconds=${DOWNLOAD_SECONDS}s, decrypt_seconds=${DECRYPT_SECONDS}s, restore_seconds=${RESTORE_SECONDS}s)"
 echo "========================================================================"

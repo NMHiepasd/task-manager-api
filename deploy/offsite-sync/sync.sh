@@ -57,9 +57,9 @@ if [[ -d "${BACKUP_ROOT}/postgres" ]]; then
     rclone copy "${BACKUP_ROOT}/postgres" "${RCLONE_REMOTE}/postgres" \
         --config "$RCLONE_CONFIG" \
         --cache-dir "$RCLONE_CACHE_DIR" \
-        --include "*.dump.age" \
-        --include "*.dump.age.sha256" \
-        --exclude "*" \
+        --filter "+ *.dump.age" \
+        --filter "+ *.dump.age.sha256" \
+        --filter "- *" \
         --transfers 2 \
         --checkers 4
 fi
@@ -68,9 +68,9 @@ if [[ -d "${BACKUP_ROOT}/minio" ]]; then
     rclone copy "${BACKUP_ROOT}/minio" "${RCLONE_REMOTE}/minio" \
         --config "$RCLONE_CONFIG" \
         --cache-dir "$RCLONE_CACHE_DIR" \
-        --include "*.tar.gz.age" \
-        --include "*.tar.gz.age.sha256" \
-        --exclude "*" \
+        --filter "+ *.tar.gz.age" \
+        --filter "+ *.tar.gz.age.sha256" \
+        --filter "- *" \
         --transfers 4 \
         --checkers 8
 fi

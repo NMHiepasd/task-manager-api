@@ -60,11 +60,32 @@ RESULT: PASS (restore_seconds=1s, dump_size=52K, commit=4182767)
 
 ## MinIO Off-Site Restore Drills
 
-Executed via [`scripts/restore-minio-drill.sh`](../../scripts/restore-minio-drill.sh) against the Cloudflare R2 off-site remote:
+Executed via [`scripts/restore-minio-drill.sh`](../../scripts/restore-minio-drill.sh) (retaining historical `Cloudflare R2` drill and adding encrypted `.tar.gz.age` `local MinIO remote` drill per [ADR-0027](../adr/0027-minio-offsite-backup-format.md)):
 
-| Date (UTC) | Commit | Snapshot | Objects | Size | Download + Mirror | Sample SHA-256 | Result |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 2026-12-06 15:40:06Z | `e51effb` | `task-attachments_backup_20261206_152812Z` | 13 | 17K | 3s + 0s | Match | PASS |
+| Date (UTC) | Commit | Environment | Tools | Archive / Snapshot | Objects | Size | Download + Decrypt + Mirror | Sample SHA-256 | Result |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-06 15:40:06Z | `e51effb` | `Cloudflare R2` | `rclone 1.69.1`, `mc` | `task-attachments_backup_20261206_152812Z` (legacy plaintext dir) | 13 | 17K | 3s + — + 0s | Match | PASS |
+| 2026-12-10 03:12:17Z | `5aec90d` | `local MinIO remote` | `age v1.4.0`, `rclone 1.69.1`, Docker `29.10.1` | `task-attachments_backup_20261210_031215Z.tar.gz.age` | 2 | 4.0K archive (33K extracted) | 2s + 0s + 1s | Match | PASS |
+
+### Latest Encrypted MinIO Drill Output (`local MinIO remote`)
+
+```text
+========================================================================
+  TASK MANAGER API - MINIO OFF-SITE RESTORE DRILL
+  Date:   2026-12-10 03:12:17Z
+  Commit: 5aec90d
+========================================================================
+[1/5] Finding newest MinIO archive in 'localminio:task-manager-backups/minio/'... OK (task-attachments_backup_20261210_031215Z.tar.gz.age)
+[2/5] Downloading archive and checksum from off-site remote... OK (4.0K, 2s)
+[3/5] Verifying checksum, decrypting, and extracting archive... OK (2 objects, archive=4.0K, extracted=33K, 0s)
+[4/5] Starting ephemeral MinIO & mirroring to 'drill-restore-944'... OK (1s)
+[5/5] Verifying object count and sample SHA-256 checksum... OK (objects=2, sample=match (tasks/demo/sample1.txt))
+========================================================================
+RESULT: PASS (archive=task-attachments_backup_20261210_031215Z.tar.gz.age, objects=2, archive_size=4.0K, extracted_size=33K, download_seconds=2s, decrypt_seconds=0s, restore_seconds=1s)
+========================================================================
+```
+
+### Historical Plaintext MinIO Drill Output (`Cloudflare R2`, `e51effb`)
 
 ```text
 ========================================================================
