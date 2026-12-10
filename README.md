@@ -89,6 +89,26 @@ Full decision records (28 ADRs total) live in [`docs/adr/`](docs/adr):
 | **k6 Load Test** | `p95 = 14.28ms`, `p99 = 17.12ms`, `98.87 req/s`, `0.00%` errors (local `i5-1135G7 @ 2.40GHz`) | [`docs/performance.md`](docs/performance.md) |
 | **Local Smoke Suite** | `15/15 PASSED` (2-replica outbox dedup, `enc:v1:`, admin unlock, Prometheus alerts) | [`docs/smoke-test.md`](docs/smoke-test.md#L82-L90) |
 
+### Verifying Container Image & SBOM
+
+Pull and verify published GHCR images by immutable **digest**:
+
+```bash
+IMAGE_DIGEST="ghcr.io/nmhiepasd/task-manager-api@sha256:<digest>"
+docker pull "${IMAGE_DIGEST}"
+
+cosign verify \
+  --certificate-identity-regexp="https://github.com/NMHiepasd/task-manager-api/.github/workflows/ci.yml@.*" \
+  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+  "${IMAGE_DIGEST}"
+
+cosign verify-attestation \
+  --type spdxjson \
+  --certificate-identity-regexp="https://github.com/NMHiepasd/task-manager-api/.github/workflows/ci.yml@.*" \
+  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+  "${IMAGE_DIGEST}"
+```
+
 ---
 
 ## Operations: Backup & Host Monitoring

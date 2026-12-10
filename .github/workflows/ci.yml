@@ -315,6 +315,12 @@ jobs:
           format: spdx-json
           output-file: sbom.spdx.json
 
+      - name: Attest SBOM with Cosign (Keyless OIDC)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: |
+          IMAGE_DIGEST="ghcr.io/${{ steps.repo.outputs.lower }}@${{ steps.push.outputs.digest }}"
+          cosign attest --yes --predicate sbom.spdx.json --type spdxjson "${IMAGE_DIGEST}"
+
       - name: Upload SBOM Artifact
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: actions/upload-artifact@v4.6.1
