@@ -246,19 +246,19 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			projectGroup := v1.Group("/projects")
 			projectGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
-				projectGroup.POST("", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.Create)
-				projectGroup.GET("", middleware.RequirePermission(domain.PermissionProjectsRead), projectHandler.List)
-				projectGroup.GET("/:id", middleware.RequirePermission(domain.PermissionProjectsRead), projectHandler.GetByID)
-				projectGroup.PUT("/:id", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.Update)
-				projectGroup.PATCH("/:id", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.Update)
-				projectGroup.DELETE("/:id", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.Delete)
-				projectGroup.POST("/:id/members", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.AddMember)
-				projectGroup.GET("/:id/members", middleware.RequirePermission(domain.PermissionProjectsRead), projectHandler.ListMembers)
-				projectGroup.PATCH("/:id/members/:userId", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.UpdateMemberRole)
-				projectGroup.DELETE("/:id/members/:userId", middleware.RequirePermission(domain.PermissionProjectsWrite), projectHandler.RemoveMember)
+				protected(projectGroup, http.MethodPost, "", domain.PermissionProjectsWrite, projectHandler.Create)
+				protected(projectGroup, http.MethodGet, "", domain.PermissionProjectsRead, projectHandler.List)
+				protected(projectGroup, http.MethodGet, "/:id", domain.PermissionProjectsRead, projectHandler.GetByID)
+				protected(projectGroup, http.MethodPut, "/:id", domain.PermissionProjectsWrite, projectHandler.Update)
+				protected(projectGroup, http.MethodPatch, "/:id", domain.PermissionProjectsWrite, projectHandler.Update)
+				protected(projectGroup, http.MethodDelete, "/:id", domain.PermissionProjectsWrite, projectHandler.Delete)
+				protected(projectGroup, http.MethodPost, "/:id/members", domain.PermissionProjectsWrite, projectHandler.AddMember)
+				protected(projectGroup, http.MethodGet, "/:id/members", domain.PermissionProjectsRead, projectHandler.ListMembers)
+				protected(projectGroup, http.MethodPatch, "/:id/members/:userId", domain.PermissionProjectsWrite, projectHandler.UpdateMemberRole)
+				protected(projectGroup, http.MethodDelete, "/:id/members/:userId", domain.PermissionProjectsWrite, projectHandler.RemoveMember)
 				if deps.TaskService != nil {
 					taskHandler := handler.NewTaskHandler(deps.TaskService)
-					projectGroup.GET("/:id/tasks", middleware.RequirePermission(domain.PermissionTasksRead), taskHandler.ListProjectTasks)
+					protected(projectGroup, http.MethodGet, "/:id/tasks", domain.PermissionTasksRead, taskHandler.ListProjectTasks)
 				}
 			}
 		}
@@ -270,22 +270,22 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			taskGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
 				if deps.DBPool != nil {
-					taskGroup.POST("", middleware.RequirePermission(domain.PermissionTasksWrite), middleware.Idempotency(repository.New(deps.DBPool)), taskHandler.Create)
+					protected(taskGroup, http.MethodPost, "", domain.PermissionTasksWrite, middleware.Idempotency(repository.New(deps.DBPool)), taskHandler.Create)
 				} else {
-					taskGroup.POST("", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.Create)
+					protected(taskGroup, http.MethodPost, "", domain.PermissionTasksWrite, taskHandler.Create)
 				}
-				taskGroup.GET("", middleware.RequirePermission(domain.PermissionTasksRead), taskHandler.List)
-				taskGroup.GET("/:id", middleware.RequirePermission(domain.PermissionTasksRead), taskHandler.GetByID)
-				taskGroup.PUT("/:id", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.Update)
-				taskGroup.PATCH("/:id", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.Update)
-				taskGroup.DELETE("/:id", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.Delete)
-				taskGroup.PUT("/:id/tags", middleware.RequirePermission(domain.PermissionTasksWrite), taskHandler.SetTags)
+				protected(taskGroup, http.MethodGet, "", domain.PermissionTasksRead, taskHandler.List)
+				protected(taskGroup, http.MethodGet, "/:id", domain.PermissionTasksRead, taskHandler.GetByID)
+				protected(taskGroup, http.MethodPut, "/:id", domain.PermissionTasksWrite, taskHandler.Update)
+				protected(taskGroup, http.MethodPatch, "/:id", domain.PermissionTasksWrite, taskHandler.Update)
+				protected(taskGroup, http.MethodDelete, "/:id", domain.PermissionTasksWrite, taskHandler.Delete)
+				protected(taskGroup, http.MethodPut, "/:id/tags", domain.PermissionTasksWrite, taskHandler.SetTags)
 				if deps.CommentService != nil {
 					commentHandler := handler.NewCommentHandler(deps.CommentService)
-					taskGroup.POST("/:id/comments", middleware.RequirePermission(domain.PermissionTasksWrite), commentHandler.Create)
-					taskGroup.GET("/:id/comments", middleware.RequirePermission(domain.PermissionTasksRead), commentHandler.List)
-					taskGroup.PATCH("/:id/comments/:commentId", middleware.RequirePermission(domain.PermissionTasksWrite), commentHandler.Update)
-					taskGroup.DELETE("/:id/comments/:commentId", middleware.RequirePermission(domain.PermissionTasksWrite), commentHandler.Delete)
+					protected(taskGroup, http.MethodPost, "/:id/comments", domain.PermissionTasksWrite, commentHandler.Create)
+					protected(taskGroup, http.MethodGet, "/:id/comments", domain.PermissionTasksRead, commentHandler.List)
+					protected(taskGroup, http.MethodPatch, "/:id/comments/:commentId", domain.PermissionTasksWrite, commentHandler.Update)
+					protected(taskGroup, http.MethodDelete, "/:id/comments/:commentId", domain.PermissionTasksWrite, commentHandler.Delete)
 				}
 				if deps.AttachmentService != nil {
 					presignEnabled := true
@@ -293,10 +293,10 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 						presignEnabled = deps.Config.AttachmentPresignEnabled
 					}
 					attachmentHandler := handler.NewAttachmentHandler(deps.AttachmentService, presignEnabled)
-					taskGroup.POST("/:id/attachments", middleware.RequirePermission(domain.PermissionTasksWrite), attachmentHandler.Upload)
-					taskGroup.GET("/:id/attachments", middleware.RequirePermission(domain.PermissionTasksRead), attachmentHandler.List)
-					taskGroup.GET("/:id/attachments/:attachmentId", middleware.RequirePermission(domain.PermissionTasksRead), attachmentHandler.Download)
-					taskGroup.DELETE("/:id/attachments/:attachmentId", middleware.RequirePermission(domain.PermissionTasksWrite), attachmentHandler.Delete)
+					protected(taskGroup, http.MethodPost, "/:id/attachments", domain.PermissionTasksWrite, attachmentHandler.Upload)
+					protected(taskGroup, http.MethodGet, "/:id/attachments", domain.PermissionTasksRead, attachmentHandler.List)
+					protected(taskGroup, http.MethodGet, "/:id/attachments/:attachmentId", domain.PermissionTasksRead, attachmentHandler.Download)
+					protected(taskGroup, http.MethodDelete, "/:id/attachments/:attachmentId", domain.PermissionTasksWrite, attachmentHandler.Delete)
 				}
 			}
 		}
@@ -307,9 +307,9 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			tagGroup := v1.Group("/tags")
 			tagGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
-				tagGroup.POST("", middleware.RequirePermission(domain.PermissionTasksWrite), tagHandler.Create)
-				tagGroup.GET("", middleware.RequirePermission(domain.PermissionTasksRead), tagHandler.List)
-				tagGroup.DELETE("/:id", middleware.RequirePermission(domain.PermissionTasksWrite), tagHandler.Delete)
+				protected(tagGroup, http.MethodPost, "", domain.PermissionTasksWrite, tagHandler.Create)
+				protected(tagGroup, http.MethodGet, "", domain.PermissionTasksRead, tagHandler.List)
+				protected(tagGroup, http.MethodDelete, "/:id", domain.PermissionTasksWrite, tagHandler.Delete)
 			}
 		}
 
@@ -320,15 +320,15 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			webhookGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
 			{
 				// Mutations require webhooks:manage capability (auditor cannot modify webhooks)
-				webhookGroup.POST("", middleware.RequirePermission(domain.PermissionWebhooksManage), webhookHandler.Create)
-				webhookGroup.PATCH("/:id", middleware.RequirePermission(domain.PermissionWebhooksManage), webhookHandler.Update)
-				webhookGroup.DELETE("/:id", middleware.RequirePermission(domain.PermissionWebhooksManage), webhookHandler.Delete)
-				webhookGroup.POST("/:id/test", middleware.RequirePermission(domain.PermissionWebhooksManage), webhookHandler.TriggerPing)
+				protected(webhookGroup, http.MethodPost, "", domain.PermissionWebhooksManage, webhookHandler.Create)
+				protected(webhookGroup, http.MethodPatch, "/:id", domain.PermissionWebhooksManage, webhookHandler.Update)
+				protected(webhookGroup, http.MethodDelete, "/:id", domain.PermissionWebhooksManage, webhookHandler.Delete)
+				protected(webhookGroup, http.MethodPost, "/:id/test", domain.PermissionWebhooksManage, webhookHandler.TriggerPing)
 
 				// Inspection routes allow webhooks:read (accessible to admin, auditor, and owner)
-				webhookGroup.GET("", middleware.RequirePermission(domain.PermissionWebhooksRead), webhookHandler.List)
-				webhookGroup.GET("/:id", middleware.RequirePermission(domain.PermissionWebhooksRead), webhookHandler.GetByID)
-				webhookGroup.GET("/:id/deliveries", middleware.RequirePermission(domain.PermissionWebhooksRead), webhookHandler.ListDeliveries)
+				protected(webhookGroup, http.MethodGet, "", domain.PermissionWebhooksRead, webhookHandler.List)
+				protected(webhookGroup, http.MethodGet, "/:id", domain.PermissionWebhooksRead, webhookHandler.GetByID)
+				protected(webhookGroup, http.MethodGet, "/:id/deliveries", domain.PermissionWebhooksRead, webhookHandler.ListDeliveries)
 			}
 		}
 
@@ -350,9 +350,9 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 				adminGroup.Use(middleware.VerifyRoleFromDB(repository.New(deps.DBPool)))
 			}
 			{
-				adminGroup.PATCH("/users/:id/role", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UpdateUserRole)
-				adminGroup.POST("/users/:id/unlock", middleware.RequirePermission(domain.PermissionUsersManage), adminHandler.UnlockUser)
-				adminGroup.GET("/audit/events", middleware.RequirePermission(domain.PermissionAuditRead), adminHandler.ListAuditEvents)
+				protected(adminGroup, http.MethodPatch, "/users/:id/role", domain.PermissionUsersManage, adminHandler.UpdateUserRole)
+				protected(adminGroup, http.MethodPost, "/users/:id/unlock", domain.PermissionUsersManage, adminHandler.UnlockUser)
+				protected(adminGroup, http.MethodGet, "/audit/events", domain.PermissionAuditRead, adminHandler.ListAuditEvents)
 			}
 		}
 	}
