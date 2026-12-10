@@ -97,7 +97,7 @@ The codebase is continuously verified using a defense-in-depth suite of automate
 cosign verify \
   --certificate-identity-regexp="https://github.com/NMHiepasd/task-manager-api/.github/workflows/ci.yml@.*" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-  ghcr.io/nmhiepasd/task-manager-api:1.2.3
+  ghcr.io/nmhiepasd/task-manager-api:1.2.4
 ```
 
 ### 4.1 Security Scan Results Matrix (v1.2.4 Candidate — Audited: 2026-12-10, Commit: `56899f6`)

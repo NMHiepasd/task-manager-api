@@ -35,7 +35,13 @@ To test a specific dump file:
 | 2026-12-06 ~15:29Z | `e51effb` | Encrypted off-site dump (100k+ seeded tasks) | 2.6M | `14` (`dirty=false`) | decrypt 0s + restore 5s | PASS |
 | 2026-12-10 08:48:36Z | `56899f6` | `task_manager_backup_20261210_084723Z.dump.age` (local prod `backup`, 101,042 tasks, `age v1.4.0`, Docker `29.10.1`) | 2.6M | `15` (`dirty=false`) | decrypt 0s + restore 5s (drill: 11s) | PASS |
 
-### Latest Drill Output
+### Latest Drill Summary (`56899f6`)
+
+* **Date (UTC):** `2026-12-10 08:48:36Z` (`56899f6`)
+* **Dump:** `task_manager_backup_20261210_084723Z.dump.age` (`2.6M`, 101,042 tasks, `age v1.4.0`, Docker `29.10.1`)
+* **Verification:** Migration version `15` (`dirty=false`), decrypt `0s` + restore `5s` (total drill: `11s`), `PASS`
+
+### Historical Plaintext Drill Output (`4182767`)
 
 ```text
 ========================================================================
@@ -69,7 +75,13 @@ Executed via [`scripts/restore-minio-drill.sh`](../../scripts/restore-minio-dril
 | 2026-12-10 03:12:17Z | `5aec90d` | `local MinIO remote` | `age v1.4.0`, `rclone 1.69.1`, Docker `29.10.1` | `task-attachments_backup_20261210_031215Z.tar.gz.age` | 2 | 4.0K archive (33K extracted) | 2s + 0s + 1s | Match | PASS |
 | 2026-12-10 08:46:07Z | `56899f6` | `local MinIO remote` | `age v1.4.0`, `rclone 1.69.1`, Docker `29.10.1` | `task-attachments_backup_20261210_084559Z.tar.gz.age` | 2 | 4.0K archive (33K extracted) | 2s + 0s + 1s | Match | PASS |
 
-### Latest Encrypted MinIO Drill Output (`local MinIO remote`)
+### Latest MinIO Drill Summary (`56899f6`)
+
+* **Date (UTC):** `2026-12-10 08:46:07Z` (`56899f6`, `local MinIO remote`)
+* **Archive:** `task-attachments_backup_20261210_084559Z.tar.gz.age` (`4.0K` archive / `33K` extracted, 2 objects)
+* **Verification:** Download `2s` + decrypt `0s` + mirror `1s`, sample SHA-256 `Match`, `PASS`
+
+### Historical Encrypted MinIO Drill Output (`5aec90d`, `local MinIO remote`)
 
 ```text
 ========================================================================
