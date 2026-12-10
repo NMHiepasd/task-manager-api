@@ -18,10 +18,27 @@ if [[ -z "$RCLONE_REMOTE" ]]; then
     exit 1
 fi
 
+verify_minio_encrypted_only() {
+    local minio_dir="${BACKUP_ROOT}/minio"
+    if [[ ! -d "$minio_dir" ]]; then
+        return 0
+    fi
+
+    local unencrypted
+    unencrypted="$(find "$minio_dir" -mindepth 1 \( -type d -o \( -type f ! -name '*.tar.gz.age' ! -name '*.tar.gz.age.sha256' \) \) | head -n 5)"
+    if [[ -n "$unencrypted" ]]; then
+        echo "Error: refusing to sync unencrypted MinIO artifacts in '${minio_dir}' (ADR-0027 requires *.tar.gz.age + .sha256):" >&2
+        echo "$unencrypted" >&2
+        return 1
+    fi
+}
+
+verify_minio_encrypted_only
+
 if [[ "$DRY_RUN" == "true" ]]; then
     echo "[DRY-RUN] Config:      ${RCLONE_CONFIG}"
     echo "[DRY-RUN] Postgres:    ${BACKUP_ROOT}/postgres/*.dump.age -> ${RCLONE_REMOTE}/postgres/"
-    echo "[DRY-RUN] MinIO:       ${BACKUP_ROOT}/minio -> ${RCLONE_REMOTE}/minio/"
+    echo "[DRY-RUN] MinIO:       ${BACKUP_ROOT}/minio/*.tar.gz.age -> ${RCLONE_REMOTE}/minio/"
     echo "[DRY-RUN] Marker:      ${BACKUP_OFFSITE_MARKER_FILE}"
     echo "[DRY-RUN] Metrics:     ${BACKUP_METRICS_DIR}/offsite"
     exit 0
@@ -42,6 +59,7 @@ if [[ -d "${BACKUP_ROOT}/postgres" ]]; then
         --cache-dir "$RCLONE_CACHE_DIR" \
         --include "*.dump.age" \
         --include "*.dump.age.sha256" \
+        --exclude "*" \
         --transfers 2 \
         --checkers 4
 fi
@@ -50,6 +68,9 @@ if [[ -d "${BACKUP_ROOT}/minio" ]]; then
     rclone copy "${BACKUP_ROOT}/minio" "${RCLONE_REMOTE}/minio" \
         --config "$RCLONE_CONFIG" \
         --cache-dir "$RCLONE_CACHE_DIR" \
+        --include "*.tar.gz.age" \
+        --include "*.tar.gz.age.sha256" \
+        --exclude "*" \
         --transfers 4 \
         --checkers 8
 fi
