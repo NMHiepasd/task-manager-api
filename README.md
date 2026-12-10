@@ -63,7 +63,7 @@ Only Caddy is exposed on `frontend`; PostgreSQL, Redis (`redis-queue`, `redis-ca
 
 ## Key Engineering Decisions (ADRs)
 
-Full decision records (26 ADRs total) live in [`docs/adr/`](docs/adr):
+Full decision records (28 ADRs total) live in [`docs/adr/`](docs/adr):
 
 | Area | Decision & Trade-off | Reference |
 | :--- | :--- | :--- |
@@ -73,8 +73,8 @@ Full decision records (26 ADRs total) live in [`docs/adr/`](docs/adr):
 | **Redis Split** | Separate `redis-queue` (`noeviction` + AOF) and `redis-cache` (`allkeys-lru`) | [ADR-0011](docs/adr/0011-background-jobs-with-asynq-and-redis.md) |
 | **Webhooks** | Transactional `outbox_events` (`SKIP LOCKED`), AES-256-GCM key ring, anti-SSRF, V2 HMAC | [ADR-0017](docs/adr/0017-webhooks-system-asynq.md), [ADR-0020](docs/adr/0020-transactional-outbox-pattern.md) |
 | **Anti-Enumeration** | Uniform `401` across bad password, missing email, and locked accounts | [ADR-0022](docs/adr/0022-login-response-and-lockout-abuse.md) |
-| **Backup & DR** | Least-privilege `backup_ro`, client-side `age` encryption, isolated `offsite-sync` | [ADR-0024](docs/adr/0024-backup-and-recovery-policy.md) |
-| **Data Lifecycle** | `DELETE /api/v1/me` blocks (`409`) on shared owned projects, soft-deletes solo projects, 30d/90d purge | [ADR-0025](docs/adr/0025-data-retention-and-account-deletion.md), [ADR-0026](docs/adr/0026-owned-projects-on-account-deletion.md) |
+| **Backup & DR** | Least-privilege `backup_ro` + `backup_s3_ro`, client-side `age` encryption (`.dump.age`, `.tar.gz.age`), isolated `offsite-sync` | [ADR-0024](docs/adr/0024-backup-and-recovery-policy.md), [ADR-0027](docs/adr/0027-minio-offsite-backup-format.md) |
+| **Data Lifecycle & Privacy** | `DELETE /api/v1/me` anonymizes PII & blocks (`409`) on shared owned projects; `GET /me/export` excludes soft-deleted tasks/projects; erased data expires from immutable backups within `BACKUP_REMOTE_RETENTION_DAYS` (30d) | [ADR-0025](docs/adr/0025-data-retention-and-account-deletion.md), [ADR-0026](docs/adr/0026-owned-projects-on-account-deletion.md), [ADR-0028](docs/adr/0028-erasure-and-backup-retention.md) |
 
 ---
 

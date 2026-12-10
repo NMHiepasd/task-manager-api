@@ -1,7 +1,7 @@
 # ADR 0025: Data Retention and Account Deletion Policy
 
 ## Status
-Accepted (Amended by [ADR 0026](./0026-owned-projects-on-account-deletion.md))
+Accepted (Amended by [ADR 0026](./0026-owned-projects-on-account-deletion.md), [ADR 0028](./0028-erasure-and-backup-retention.md))
 
 ## Context
 
