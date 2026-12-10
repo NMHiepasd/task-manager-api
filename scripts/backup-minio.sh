@@ -88,32 +88,29 @@ S3_URL="${SCHEME}://${S3_ENDPOINT}"
 TIMESTAMP="$(date -u +"%Y%m%d_%H%M%SZ")"
 SNAPSHOT_NAME="${S3_BUCKET_NAME}_backup_${TIMESTAMP}"
 TAR_BASENAME="${SNAPSHOT_NAME}.tar.gz"
-TAR_FILE="${BACKUP_DIR}/${TAR_BASENAME}"
-TEMP_TAR="${TAR_FILE}.tmp"
 ENCRYPTED_BASENAME="${TAR_BASENAME}.age"
-ENCRYPTED_FILE="${BACKUP_DIR}/${ENCRYPTED_BASENAME}"
-TEMP_ENCRYPTED_FILE="${ENCRYPTED_FILE}.tmp"
 
 if [[ -n "$BACKUP_AGE_RECIPIENT" ]]; then
     FINAL_BASENAME="$ENCRYPTED_BASENAME"
-    FINAL_FILE="$ENCRYPTED_FILE"
 else
     FINAL_BASENAME="$TAR_BASENAME"
-    FINAL_FILE="$TAR_FILE"
 fi
+FINAL_FILE="${BACKUP_DIR}/${FINAL_BASENAME}"
 CHECKSUM_FILE="${FINAL_FILE}.sha256"
 
+STAGING_DIR=""
 TEMP_DIR=""
+TEMP_TAR=""
+TEMP_ENCRYPTED_FILE=""
 MC_TMP_DIR=""
 
 cleanup() {
-    if [[ -n "$TEMP_DIR" && -d "$TEMP_DIR" ]]; then
-        rm -rf "$TEMP_DIR"
+    if [[ -n "$STAGING_DIR" && -d "$STAGING_DIR" ]]; then
+        rm -rf "$STAGING_DIR"
     fi
     if [[ -n "$MC_TMP_DIR" && -d "$MC_TMP_DIR" ]]; then
         rm -rf "$MC_TMP_DIR"
     fi
-    rm -f "$TEMP_TAR" "$TEMP_ENCRYPTED_FILE"
 }
 trap cleanup EXIT
 
@@ -154,7 +151,16 @@ if [[ -z "$S3_SECRET_KEY" ]]; then
 fi
 
 mkdir -p "$BACKUP_DIR"
-TEMP_DIR="$(mktemp -d "${BACKUP_DIR}/.staging.${SNAPSHOT_NAME}.XXXXXX")"
+STAGING_PARENT="$(dirname "$BACKUP_DIR")"
+if [[ -w "$STAGING_PARENT" ]]; then
+    STAGING_DIR="$(mktemp -d "${STAGING_PARENT}/.staging.${SNAPSHOT_NAME}.XXXXXX")"
+else
+    STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/staging.${SNAPSHOT_NAME}.XXXXXX")"
+fi
+TEMP_DIR="${STAGING_DIR}/mirror"
+mkdir -p "$TEMP_DIR"
+TEMP_TAR="${STAGING_DIR}/${TAR_BASENAME}"
+TEMP_ENCRYPTED_FILE="${STAGING_DIR}/${ENCRYPTED_BASENAME}"
 
 echo "==> Mirroring MinIO bucket '${S3_BUCKET_NAME}' via ${MODE_DESC}..."
 if command -v mc >/dev/null 2>&1; then
@@ -196,16 +202,18 @@ tar -czf "$TEMP_TAR" -C "$TEMP_DIR" .
 rm -rf "$TEMP_DIR"
 TEMP_DIR=""
 
+STAGING_FINAL_FILE="${STAGING_DIR}/${FINAL_BASENAME}"
+STAGING_CHECKSUM_FILE="${STAGING_FINAL_FILE}.sha256"
+
 if [[ -n "$BACKUP_AGE_RECIPIENT" ]]; then
     echo "==> Encrypting MinIO archive with age..."
     age -r "$BACKUP_AGE_RECIPIENT" -o "$TEMP_ENCRYPTED_FILE" "$TEMP_TAR"
     rm -f "$TEMP_TAR"
-    mv "$TEMP_ENCRYPTED_FILE" "$FINAL_FILE"
-else
-    mv "$TEMP_TAR" "$FINAL_FILE"
 fi
 
-compute_sha256 "$BACKUP_DIR" "$FINAL_BASENAME" "$CHECKSUM_FILE"
+compute_sha256 "$STAGING_DIR" "$FINAL_BASENAME" "$STAGING_CHECKSUM_FILE"
+mv "$STAGING_FINAL_FILE" "$FINAL_FILE"
+mv "$STAGING_CHECKSUM_FILE" "$CHECKSUM_FILE"
 
 ARCHIVE_SIZE="$(du -sh "$FINAL_FILE" | cut -f1)"
 echo "==> MinIO backup completed successfully!"

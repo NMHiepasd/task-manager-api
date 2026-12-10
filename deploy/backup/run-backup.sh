@@ -16,7 +16,7 @@ mkdir -p "${BACKUP_ROOT}/postgres" "${BACKUP_ROOT}/minio"
 
 echo "==> [backup] Starting scheduled backup run at $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 BACKUP_DIR="${BACKUP_ROOT}/postgres" BACKUP_REQUIRE_ENCRYPTION="true" /usr/local/bin/backup-db.sh
-BACKUP_DIR="${BACKUP_ROOT}/minio" /usr/local/bin/backup-minio.sh
+BACKUP_DIR="${BACKUP_ROOT}/minio" BACKUP_REQUIRE_ENCRYPTION="true" /usr/local/bin/backup-minio.sh
 
 NOW_EPOCH="$(date +%s)"
 echo "$NOW_EPOCH" > "$TMP_MARKER"

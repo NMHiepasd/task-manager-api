@@ -11,6 +11,7 @@ RCLONE_REMOTE="${RCLONE_REMOTE:-}"
 RCLONE_IMAGE="${RCLONE_IMAGE:-rclone/rclone:1.69.1}"
 MINIO_IMAGE="${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest@sha256:59953701f8f8d0de81aab456f0b0b6c0a1804119415559bf7ede79d944108879}"
 BACKUP_AGE_IDENTITY_FILE="${BACKUP_AGE_IDENTITY_FILE:-}"
+BACKUP_ALLOW_MISSING_CHECKSUM="${BACKUP_ALLOW_MISSING_CHECKSUM:-false}"
 DRILL_CONTAINER="task_manager_minio_drill_$$"
 TEMP_BUCKET="drill-restore-$$"
 DRY_RUN=false
@@ -43,6 +44,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --dry-run)
             DRY_RUN=true
+            shift
+            ;;
+        --allow-missing-checksum)
+            BACKUP_ALLOW_MISSING_CHECKSUM=true
             shift
             ;;
         -h|--help)
@@ -117,6 +122,17 @@ verify_sha256() {
     fi
 }
 
+sha256_stdin() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 | awk '{print $1}'
+    else
+        echo "Error: neither sha256sum nor shasum is available" >&2
+        return 1
+    fi
+}
+
 echo "========================================================================"
 echo "  TASK MANAGER API - MINIO OFF-SITE RESTORE DRILL"
 echo "  Date:   $(date -u +"%Y-%m-%d %H:%M:%SZ")"
@@ -142,10 +158,22 @@ echo -n "[2/5] Downloading archive and checksum from off-site remote... "
 DOWNLOAD_START="$(date +%s)"
 if command -v rclone >/dev/null 2>&1; then
     run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}" "${WORK_DIR}/${LATEST_ARCHIVE}"
-    run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}.sha256" "${WORK_DIR}/${LATEST_ARCHIVE}.sha256" 2>/dev/null || true
+    if ! run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}.sha256" "${WORK_DIR}/${LATEST_ARCHIVE}.sha256" 2>/dev/null; then
+        if [[ "$BACKUP_ALLOW_MISSING_CHECKSUM" != "true" ]]; then
+            echo "FAILED (checksum .sha256 missing or failed to download)" >&2
+            echo "RESULT: FAIL"
+            exit 1
+        fi
+    fi
 else
     run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}" "/work/${LATEST_ARCHIVE}"
-    run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}.sha256" "/work/${LATEST_ARCHIVE}.sha256" 2>/dev/null || true
+    if ! run_rclone copyto "${RCLONE_REMOTE}/minio/${LATEST_ARCHIVE}.sha256" "/work/${LATEST_ARCHIVE}.sha256" 2>/dev/null; then
+        if [[ "$BACKUP_ALLOW_MISSING_CHECKSUM" != "true" ]]; then
+            echo "FAILED (checksum .sha256 missing or failed to download)" >&2
+            echo "RESULT: FAIL"
+            exit 1
+        fi
+    fi
 fi
 DOWNLOAD_END="$(date +%s)"
 DOWNLOAD_SECONDS=$((DOWNLOAD_END - DOWNLOAD_START))
@@ -166,6 +194,10 @@ if [[ -f "${WORK_DIR}/${LATEST_ARCHIVE}.sha256" ]]; then
         echo "RESULT: FAIL"
         exit 1
     fi
+elif [[ "$BACKUP_ALLOW_MISSING_CHECKSUM" != "true" ]]; then
+    echo "FAILED (missing .sha256 checksum file)" >&2
+    echo "RESULT: FAIL"
+    exit 1
 fi
 
 mkdir -p "${WORK_DIR}/snapshot"
@@ -237,8 +269,8 @@ fi
 SAMPLE_STATUS="skipped (0 objects)"
 if (( LOCAL_COUNT > 0 )); then
     SAMPLE_FILE="$(cd "${WORK_DIR}/snapshot" && find . -type f | head -n 1 | sed 's|^\./||')"
-    LOCAL_HASH="$(sha256sum "${WORK_DIR}/snapshot/${SAMPLE_FILE}" | awk '{print $1}')"
-    RESTORED_HASH="$(docker exec "$DRILL_CONTAINER" mc cat "drill/${TEMP_BUCKET}/${SAMPLE_FILE}" | sha256sum | awk '{print $1}')"
+    LOCAL_HASH="$(sha256_stdin < "${WORK_DIR}/snapshot/${SAMPLE_FILE}")"
+    RESTORED_HASH="$(docker exec "$DRILL_CONTAINER" mc cat "drill/${TEMP_BUCKET}/${SAMPLE_FILE}" | sha256_stdin)"
     if [[ "$LOCAL_HASH" != "$RESTORED_HASH" ]]; then
         echo "FAILED (checksum mismatch for '${SAMPLE_FILE}': ${LOCAL_HASH} != ${RESTORED_HASH})" >&2
         echo "RESULT: FAIL"

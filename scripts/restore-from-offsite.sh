@@ -6,6 +6,7 @@ RCLONE_CONFIG="${RCLONE_CONFIG:-./deploy/offsite-sync/secrets/rclone.conf}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-}"
 RCLONE_IMAGE="${RCLONE_IMAGE:-rclone/rclone:1.69.1}"
 BACKUP_AGE_IDENTITY_FILE="${BACKUP_AGE_IDENTITY_FILE:-}"
+BACKUP_ALLOW_MISSING_CHECKSUM="${BACKUP_ALLOW_MISSING_CHECKSUM:-false}"
 KEEP_FILES=false
 DRY_RUN=false
 
@@ -121,10 +122,20 @@ echo "==> [2/3] Downloading backup and checksum from off-site remote..."
 DOWNLOAD_START="$(date +%s)"
 if command -v rclone >/dev/null 2>&1; then
     run_rclone copyto "${RCLONE_REMOTE}/postgres/${LATEST_REMOTE_FILE}" "${WORK_DIR}/${LATEST_REMOTE_FILE}"
-    run_rclone copyto "${RCLONE_REMOTE}/postgres/${LATEST_REMOTE_FILE}.sha256" "${WORK_DIR}/${LATEST_REMOTE_FILE}.sha256" 2>/dev/null || true
+    if ! run_rclone copyto "${RCLONE_REMOTE}/postgres/${LATEST_REMOTE_FILE}.sha256" "${WORK_DIR}/${LATEST_REMOTE_FILE}.sha256" 2>/dev/null; then
+        if [[ "$BACKUP_ALLOW_MISSING_CHECKSUM" != "true" ]]; then
+            echo "RESULT: FAIL - failed to download checksum '${LATEST_REMOTE_FILE}.sha256'" >&2
+            exit 1
+        fi
+    fi
 else
     run_rclone copyto "${RCLONE_REMOTE}/postgres/${LATEST_REMOTE_FILE}" "/work/${LATEST_REMOTE_FILE}"
-    run_rclone copyto "${RCLONE_REMOTE}/postgres/${LATEST_REMOTE_FILE}.sha256" "/work/${LATEST_REMOTE_FILE}.sha256" 2>/dev/null || true
+    if ! run_rclone copyto "${RCLONE_REMOTE}/postgres/${LATEST_REMOTE_FILE}.sha256" "/work/${LATEST_REMOTE_FILE}.sha256" 2>/dev/null; then
+        if [[ "$BACKUP_ALLOW_MISSING_CHECKSUM" != "true" ]]; then
+            echo "RESULT: FAIL - failed to download checksum '${LATEST_REMOTE_FILE}.sha256'" >&2
+            exit 1
+        fi
+    fi
 fi
 DOWNLOAD_END="$(date +%s)"
 DOWNLOAD_SECONDS=$((DOWNLOAD_END - DOWNLOAD_START))
