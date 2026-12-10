@@ -79,6 +79,8 @@ cp .env.example .env
 | :--- | :--- | :--- |
 | `BACKUP_DB_USER` | `backup_ro` | Least-privilege read-only PostgreSQL role for `pg_dump` |
 | `BACKUP_DB_PASSWORD` | *(required in prod)* | Password for `backup_ro` |
+| `BACKUP_S3_ACCESS_KEY` | `backup_s3_ro` | Least-privilege read-only MinIO user/service account for `backup` |
+| `BACKUP_S3_SECRET_KEY` | *(required in prod)* | Secret key for `backup_s3_ro` |
 | `BACKUP_AGE_RECIPIENT` | *(required in prod)* | `age` public key (`age1...`) for client-side backup encryption |
 | `BACKUP_ALLOW_UNENCRYPTED` | `false` | Override guard to permit unencrypted `.dump` (unsafe in prod) |
 | `BACKUP_CRON` | `0 2 * * *` | Daily backup schedule (UTC) |

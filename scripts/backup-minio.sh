@@ -7,8 +7,8 @@ BACKUP_DIR="${BACKUP_DIR:-./backups/minio}"
 BACKUP_RETENTION_COUNT="${BACKUP_RETENTION_COUNT:-7}"
 S3_ENDPOINT="${S3_ENDPOINT:-minio:9000}"
 S3_BUCKET_NAME="${S3_BUCKET_NAME:-task-attachments}"
-S3_ACCESS_KEY="${S3_ACCESS_KEY:-task_s3_admin}"
-S3_SECRET_KEY="${S3_SECRET_KEY:-}"
+S3_ACCESS_KEY="${BACKUP_S3_ACCESS_KEY:-${S3_ACCESS_KEY:-backup_s3_ro}}"
+S3_SECRET_KEY="${BACKUP_S3_SECRET_KEY:-${S3_SECRET_KEY:-}}"
 S3_USE_SSL="${S3_USE_SSL:-false}"
 DOCKER_NETWORK="${DOCKER_NETWORK:-}"
 MC_IMAGE="${MC_IMAGE:-cgr.dev/chainguard/minio:latest@sha256:59953701f8f8d0de81aab456f0b0b6c0a1804119415559bf7ede79d944108879}"
@@ -33,8 +33,8 @@ Environment variables:
   BACKUP_RETENTION_COUNT    Number of newest archives to keep (default: 7)
   S3_ENDPOINT               MinIO endpoint host:port (default: minio:9000)
   S3_BUCKET_NAME            Bucket to mirror (default: task-attachments)
-  S3_ACCESS_KEY             MinIO access key (default: task_s3_admin)
-  S3_SECRET_KEY             MinIO secret key (required, never logged)
+  BACKUP_S3_ACCESS_KEY      Read-only MinIO access key (default: backup_s3_ro; falls back to S3_ACCESS_KEY)
+  BACKUP_S3_SECRET_KEY      Read-only MinIO secret key (required, never logged; falls back to S3_SECRET_KEY)
   S3_USE_SSL                Set 'true' for https:// endpoint (default: false)
   DOCKER_NETWORK            Docker network for mc container mode (auto-detected if empty)
   MC_IMAGE                  MinIO client image for Docker mode

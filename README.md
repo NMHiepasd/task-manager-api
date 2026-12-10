@@ -16,7 +16,7 @@
 - **Reliable Event Delivery:** Transactional Outbox (`FOR UPDATE SKIP LOCKED`) + dedicated `redis-queue` (`noeviction` + AOF) + HMAC-SHA256 V2 replay-resistant webhooks with anti-SSRF IP filtering ([ADR-0020](docs/adr/0020-transactional-outbox-pattern.md), [`docs/webhooks.md`](docs/webhooks.md)).
 - **Defense-in-Depth Security:** Anti-IDOR (`404` on unauthorized resources), uniform `401` lockout protection, key-ring AES-256-GCM encryption at rest, and `0` High/Critical findings across `govulncheck`, `gosec`, `Trivy`, and `Gitleaks` ([`docs/security.md`](docs/security.md#L96-L103)).
 - **Measured Performance:** `p95 = 14.28ms` (`< 200ms` threshold) and `p99 = 17.12ms` at `98.87 req/s` with `0.00%` error rate in local k6 load testing on `11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz` ([`docs/performance.md`](docs/performance.md)).
-- **Least-Privilege Off-Site Backups:** `backup` (`backup_ro` + `age` encryption, no Docker socket, no Internet) + isolated `offsite-sync` (`rclone copy`, `/backups:ro`), empirically verified at **`5s` DB restore** for 100k+ seeded tasks ([`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md#L33-L35)).
+- **Least-Privilege Off-Site Backups:** `backup` (`backup_ro` + `backup_s3_ro` + `age` encryption, no Docker socket, no Internet) + isolated `offsite-sync` (`rclone copy`, `/backups:ro`), empirically verified at **`5s` DB restore** for 100k+ seeded tasks ([`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md#L33-L35)).
 - **Full Single-Node Observability:** Prometheus RED + DB/Redis + `node_exporter` + `cAdvisor` metrics, provisioned Grafana dashboards, and 23 alert rules verified live to Discord/Slack ([`docs/runbooks/alerts.md`](docs/runbooks/alerts.md#L160-L176)).
 
 ---

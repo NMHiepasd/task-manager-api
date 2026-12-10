@@ -29,6 +29,57 @@ This runbook documents how to back up and restore the Task Manager API PostgreSQ
 | `BACKUP_ALLOW_UNENCRYPTED` | `false` | Allow unencrypted `.dump` when `BACKUP_AGE_RECIPIENT` is empty (unsafe in prod) |
 | `BACKUP_AGE_IDENTITY_FILE` | *(empty)* | Path to `age` private key file used by `restore-drill.sh` to decrypt `.dump.age` |
 
+### Provisioning & Rotating Read-Only MinIO Credentials (`backup_s3_ro`)
+
+The `backup` service must **never** use the root `S3_ACCESS_KEY` (`task_s3_admin`). Provision a read-only policy and dedicated user/service account scoped strictly to `${S3_BUCKET_NAME}`:
+
+```bash
+# 1. Define a read-only policy for task-attachments
+cat <<'EOF' > /tmp/backup-ro-policy.json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketLocation", "s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::task-attachments"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::task-attachments/*"]
+    }
+  ]
+}
+EOF
+
+# 2. Apply policy and create read-only user inside the MinIO container
+docker cp /tmp/backup-ro-policy.json task_manager_minio_prod:/tmp/backup-ro-policy.json
+docker exec task_manager_minio_prod sh -c '
+  mc alias set admin http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+  mc admin policy create admin task-attachments-ro /tmp/backup-ro-policy.json
+  mc admin user add admin backup_s3_ro "<STRONG_BACKUP_S3_SECRET_KEY>"
+  mc admin policy attach admin task-attachments-ro --user backup_s3_ro
+  rm -f /tmp/backup-ro-policy.json
+'
+```
+
+**Verify least privilege** (read succeeds; write & delete return `Access Denied`):
+
+```bash
+docker exec task_manager_minio_prod sh -c '
+  mc alias set ro http://127.0.0.1:9000 backup_s3_ro "<STRONG_BACKUP_S3_SECRET_KEY>" >/dev/null
+  mc ls ro/task-attachments
+  # Must fail with Access Denied:
+  echo test | mc pipe ro/task-attachments/_write_probe.txt
+'
+```
+
+**Credential rotation procedure:**
+1. Create a new service account under `backup_s3_ro` (`mc admin user svcacct add admin backup_s3_ro --access-key <NEW_AK> --secret-key <NEW_SK>`) or update `backup_s3_ro`'s password (`mc admin user add admin backup_s3_ro <NEW_SK>`).
+2. Update `BACKUP_S3_ACCESS_KEY` / `BACKUP_S3_SECRET_KEY` in `.env` and recreate the `backup` container (`docker compose -f docker-compose.prod.yml up -d --force-recreate backup`).
+3. Verify the next backup succeeds (`/backups/last_success` updated) and revoke the old service account (`mc admin user svcacct remove admin <OLD_AK>`).
+
 ### Usage Examples
 
 Dry run (validates arguments and prints target paths without touching DB or disk):
@@ -96,13 +147,64 @@ Verify the SHA-256 checksum before restoring:
 | `BACKUP_RETENTION_COUNT` | `7` | Number of newest snapshots to retain |
 | `S3_ENDPOINT` | `minio:9000` | MinIO endpoint (`host:port`) |
 | `S3_BUCKET_NAME` | `task-attachments` | Attachment bucket name |
-| `S3_ACCESS_KEY` | `task_s3_admin` | MinIO access key |
-| `S3_SECRET_KEY` | *(required)* | MinIO secret key (never printed to logs) |
+| `BACKUP_S3_ACCESS_KEY` | `backup_s3_ro` | Least-privilege read-only MinIO access key (falls back to `S3_ACCESS_KEY`) |
+| `BACKUP_S3_SECRET_KEY` | *(required)* | Read-only MinIO secret key (never printed to logs; falls back to `S3_SECRET_KEY`) |
 | `S3_USE_SSL` | `false` | Set `true` for HTTPS endpoints |
 | `DOCKER_NETWORK` | *(auto-detected)* | Docker network for `mc` container when `mc` is not installed locally |
 | `BACKUP_AGE_RECIPIENT` | *(empty)* | `age` public key (`age1...`) to encrypt the archive into `.tar.gz.age` |
 | `BACKUP_ALLOW_UNENCRYPTED` | `false` | Allow unencrypted `.tar.gz` when `BACKUP_AGE_RECIPIENT` is empty |
 | `BACKUP_REQUIRE_ENCRYPTION` | `false` | Fail when `BACKUP_AGE_RECIPIENT` is empty (enforced automatically when `APP_ENV=production`) |
+
+### Provisioning & Rotating Read-Only MinIO Credentials (`backup_s3_ro`)
+
+The `backup` service must **never** use the root `S3_ACCESS_KEY` (`task_s3_admin`). Provision a read-only policy and dedicated user/service account scoped strictly to `${S3_BUCKET_NAME}`:
+
+```bash
+# 1. Define a read-only policy for task-attachments
+cat <<'EOF' > /tmp/backup-ro-policy.json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketLocation", "s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::task-attachments"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::task-attachments/*"]
+    }
+  ]
+}
+EOF
+
+# 2. Apply policy and create read-only user inside the MinIO container
+docker cp /tmp/backup-ro-policy.json task_manager_minio_prod:/tmp/backup-ro-policy.json
+docker exec task_manager_minio_prod sh -c '
+  mc alias set admin http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+  mc admin policy create admin task-attachments-ro /tmp/backup-ro-policy.json
+  mc admin user add admin backup_s3_ro "<STRONG_BACKUP_S3_SECRET_KEY>"
+  mc admin policy attach admin task-attachments-ro --user backup_s3_ro
+  rm -f /tmp/backup-ro-policy.json
+'
+```
+
+**Verify least privilege** (read succeeds; write & delete return `Access Denied`):
+
+```bash
+docker exec task_manager_minio_prod sh -c '
+  mc alias set ro http://127.0.0.1:9000 backup_s3_ro "<STRONG_BACKUP_S3_SECRET_KEY>" >/dev/null
+  mc ls ro/task-attachments
+  # Must fail with Access Denied:
+  echo test | mc pipe ro/task-attachments/_write_probe.txt
+'
+```
+
+**Credential rotation procedure:**
+1. Create a new service account under `backup_s3_ro` (`mc admin user svcacct add admin backup_s3_ro --access-key <NEW_AK> --secret-key <NEW_SK>`) or update `backup_s3_ro`'s password (`mc admin user add admin backup_s3_ro <NEW_SK>`).
+2. Update `BACKUP_S3_ACCESS_KEY` / `BACKUP_S3_SECRET_KEY` in `.env` and recreate the `backup` container (`docker compose -f docker-compose.prod.yml up -d --force-recreate backup`).
+3. Verify the next backup succeeds (`/backups/last_success` updated) and revoke the old service account (`mc admin user svcacct remove admin <OLD_AK>`).
 
 ### Usage Examples
 
