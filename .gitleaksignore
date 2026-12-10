@@ -1,0 +1,3 @@
+# False positives: non-secret CI placeholder strings in commit 669abb1 (replaced with "x" in the next commit)
+669abb1954d48eedc0e96a748fe3be633bdca765:.github/workflows/ci.yml:generic-api-key:117
+669abb1954d48eedc0e96a748fe3be633bdca765:.github/workflows/ci.yml:generic-api-key:120

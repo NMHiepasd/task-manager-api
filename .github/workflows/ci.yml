@@ -112,14 +112,14 @@ jobs:
 
       - name: Validate docker-compose.prod.yml with sample env
         env:
-          DB_PASSWORD: ci-placeholder-db-pass
-          BACKUP_DB_PASSWORD: ci-placeholder-backup-db-pass
-          JWT_SECRET: ci-placeholder-jwt-secret-min-32-chars
-          REDIS_PASSWORD: ci-placeholder-redis-pass
-          CACHE_REDIS_PASSWORD: ci-placeholder-cache-pass
-          S3_SECRET_KEY: ci-placeholder-s3-secret
-          BACKUP_S3_SECRET_KEY: ci-placeholder-backup-s3-secret
-          WEBHOOK_ENCRYPTION_KEYS: v1:01234567890123456789012345678901
+          DB_PASSWORD: x
+          BACKUP_DB_PASSWORD: x
+          JWT_SECRET: x
+          REDIS_PASSWORD: x
+          CACHE_REDIS_PASSWORD: x
+          S3_SECRET_KEY: x
+          BACKUP_S3_SECRET_KEY: x
+          WEBHOOK_ENCRYPTION_KEYS: x
         run: docker compose --env-file .env.example -f docker-compose.prod.yml config -q
 
   test:
