@@ -181,3 +181,11 @@ GitHub CodeQL runs automatically via [`.github/workflows/codeql.yml`](../.github
 1. **Critical / High (True Positive):** Block merge/release, add a reproducing regression test, fix the root cause, and verify the alert auto-closes on re-scan.
 2. **Medium / Low (True Positive):** Assess exploitability and exposure; fix in the current release when trivial or track with a scoped issue and target milestone.
 3. **False Positive / Mitigated:** Verify compensating controls (e.g., parameterized SQL via `sqlc`, input validation, or RBAC middleware), then dismiss the alert in GitHub Code Scanning with an explicit technical justification (`False positive` or `Used in tests`) for auditability.
+
+### 4.4 DAST Baseline (OWASP ZAP)
+
+Automated passive dynamic scanning runs via [`.github/workflows/dast-baseline.yml`](../.github/workflows/dast-baseline.yml) on push/PR to `main` and weekly (`cron: "0 5 * * 1"`):
+
+- Spins up an ephemeral stack (`docker compose up -d --wait api`) and runs OWASP ZAP `zap-api-scan.py` in safe passive mode (`-S`, no active attacks) against `docs/swagger/swagger.json` with a strict timeout (`-T 3`, job timeout 15 minutes).
+- Fails the job on any **High**-severity alert (`riskcode >= 3`). Intentional exceptions must be documented with a reason in [`.zap/rules.tsv`](../.zap/rules.tsv).
+- Uploads `zap-baseline-report.html` and `zap-baseline-report.json` as CI artifacts (`zap-dast-baseline-report`).

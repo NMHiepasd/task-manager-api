@@ -1,0 +1,106 @@
+name: DAST Baseline (OWASP ZAP)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: "0 5 * * 1" # Weekly every Monday at 05:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dast-baseline:
+    name: ZAP Baseline Passive Scan (OpenAPI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4.2.2
+
+      - name: Start ephemeral API stack
+        run: |
+          timeout 300s docker compose up -d --wait api
+          curl -fsS http://localhost:8080/healthz
+
+      - name: Run OWASP ZAP Baseline (OpenAPI passive scan)
+        run: |
+          mkdir -p .zap-out
+          chmod 777 .zap-out
+          docker run --rm --network host \
+            -v "${PWD}:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py \
+            -t /zap/wrk/docs/swagger/swagger.json \
+            -f openapi \
+            -O http://localhost:8080 \
+            -S \
+            -I \
+            -T 3 \
+            -c /zap/wrk/.zap/rules.tsv \
+            -r /zap/wrk/.zap-out/zap-baseline-report.html \
+            -J /zap/wrk/.zap-out/zap-baseline-report.json
+
+      - name: Fail on High-severity alerts
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+
+          report_path = ".zap-out/zap-baseline-report.json"
+          if not os.path.exists(report_path):
+              print("ZAP JSON report missing", file=sys.stderr)
+              sys.exit(1)
+
+          ignored = set()
+          if os.path.exists(".zap/rules.tsv"):
+              with open(".zap/rules.tsv", encoding="utf-8") as f:
+                  for line in f:
+                      line = line.strip()
+                      if not line or line.startswith("#"):
+                          continue
+                      parts = line.split("\t")
+                      if len(parts) >= 2 and parts[1].strip().upper() == "IGNORE":
+                          ignored.add(parts[0].strip())
+
+          with open(report_path, encoding="utf-8") as f:
+              data = json.load(f)
+
+          high_alerts = []
+          for site in data.get("site", []):
+              for alert in site.get("alerts", []):
+                  pid = str(alert.get("pluginid", ""))
+                  risk = int(alert.get("riskcode", 0))
+                  if risk >= 3 and pid not in ignored:
+                      high_alerts.append(f"[{pid}] {alert.get('name')} (risk={risk}, count={alert.get('count')})")
+
+          if high_alerts:
+              print("High-severity ZAP alerts found:")
+              for a in high_alerts:
+                  print(" -", a)
+              sys.exit(1)
+
+          print("No High-severity ZAP alerts found.")
+          PY
+
+      - name: Upload ZAP DAST Report
+        uses: actions/upload-artifact@v4.6.1
+        if: always()
+        with:
+          name: zap-dast-baseline-report
+          path: |
+            .zap-out/zap-baseline-report.html
+            .zap-out/zap-baseline-report.json
+          retention-days: 14
+
+      - name: Teardown ephemeral API stack
+        if: always()
+        run: docker compose down -v --remove-orphans

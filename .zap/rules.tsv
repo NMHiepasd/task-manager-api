@@ -1,0 +1,5 @@
+# OWASP ZAP baseline rules configuration (tab-separated):
+# <plugin_id>	<IGNORE|INFO|WARN|FAIL>	<reason>
+#
+# Passive baseline warnings (Medium/Low/Info) are logged in the HTML report without failing CI.
+# Any High-severity alert fails the CI job unless explicitly documented and ignored here.
