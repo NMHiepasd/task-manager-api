@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Go
+        uses: actions/setup-go@v5.3.0
+        with:
+          go-version-file: "go.mod"
+          cache: true
+
+      - name: Extract Release Notes from CHANGELOG.md
+        id: notes
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          ver = tag.lstrip("v")
+
+          with open("CHANGELOG.md", encoding="utf-8") as f:
+              text = f.read()
+
+          pattern = re.compile(
+              rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          m = pattern.search(text)
+          if m:
+              body = m.group(1).strip()
+              # Trim trailing horizontal rule if present
+              body = re.sub(r"\n---\s*$", "", body).strip()
+          else:
+              body = f"Release {tag}. See `CHANGELOG.md` for details."
+
+          with open("release-notes.md", "w", encoding="utf-8") as out:
+              out.write(body + "\n")
+          PY
+
+      - name: Build Release Binaries
+        run: |
+          mkdir -p dist
+          VERSION="${GITHUB_REF_NAME#v}"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-w -s -X main.version=${VERSION}" -o "dist/task-manager-api-${GITHUB_REF_NAME}-linux-amd64" ./cmd/api
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-w -s" -o "dist/create-admin-${GITHUB_REF_NAME}-linux-amd64" ./cmd/tools/create-admin
+
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@v0.18.0
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist/sbom-${{ github.ref_name }}.spdx.json
+
+      - name: Generate SHA-256 Checksums
+        run: |
+          cd dist
+          sha256sum * > "SHA256SUMS-${{ github.ref_name }}.txt"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PRERELEASE_FLAG=""
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/* \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md \
+            ${PRERELEASE_FLAG}
