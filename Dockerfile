@@ -26,7 +26,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     CGO_ENABLED=0 GOOS=linux go build \
     -trimpath \
     -ldflags="-s -w" \
-    -o /build/bin/create-admin ./cmd/tools/create-admin
+    -o /build/bin/tool ./cmd/tool
 
 # ==========================================
 # Stage 2: Minimal Production Runtime (Pinned by immutable sha256 digest)
@@ -43,7 +43,7 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 # Copy compiled binaries from builder
 COPY --from=builder --chown=appuser:appgroup /build/bin/server /app/server
-COPY --from=builder --chown=appuser:appgroup /build/bin/create-admin /app/create-admin
+COPY --from=builder --chown=appuser:appgroup /build/bin/tool /app/tool
 
 # Run as non-root user
 USER appuser:appgroup

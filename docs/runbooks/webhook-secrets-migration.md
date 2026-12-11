@@ -29,7 +29,7 @@ WEBHOOK_ALLOW_LEGACY_PLAINTEXT=true
 Inspect how many legacy plaintext secrets exist in the database without modifying any rows:
 
 ```bash
-go run ./cmd/tools/encrypt-webhook-secrets --dry-run
+go run ./cmd/tool encrypt-webhook-secrets --dry-run
 ```
 Expected output:
 ```text
@@ -40,7 +40,7 @@ Webhook secret migration report (dry_run=true, active_key=k1): scanned=120, alre
 Run the migration tool in batch mode (default batch size: 100):
 
 ```bash
-go run ./cmd/tools/encrypt-webhook-secrets --batch-size=100
+go run ./cmd/tool encrypt-webhook-secrets --batch-size=100
 ```
 Expected output:
 ```text
@@ -51,7 +51,7 @@ Webhook secret migration report (dry_run=false, active_key=k1): scanned=120, alr
 Run the tool a second time to confirm zero rows remain unencrypted:
 
 ```bash
-go run ./cmd/tools/encrypt-webhook-secrets
+go run ./cmd/tool encrypt-webhook-secrets
 ```
 Expected output:
 ```text

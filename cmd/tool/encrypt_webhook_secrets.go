@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"task-manager-api/internal/config"
 	"task-manager-api/pkg/crypto"
 	"time"
@@ -28,22 +28,34 @@ type migrationReport struct {
 	TargetKeyID      string
 }
 
-func main() {
-	dryRun := flag.Bool("dry-run", false, "Scan and report secrets to migrate/rotate without modifying the database")
-	batchSize := flag.Int("batch-size", 100, "Number of webhooks processed per database batch")
-	rotateTo := flag.String("rotate-to", "", "Target key ID to re-encrypt existing ciphertexts onto")
-	flag.Parse()
+type webhookRow struct {
+	ID     uuid.UUID
+	Secret string
+}
+
+func execEncryptWebhookSecrets(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("encrypt-webhook-secrets", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dryRun := fs.Bool("dry-run", false, "Scan and report secrets to migrate/rotate without modifying the database")
+	batchSize := fs.Int("batch-size", 100, "Number of webhooks processed per database batch")
+	rotateTo := fs.String("rotate-to", "", "Target key ID to re-encrypt existing ciphertexts onto")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load configuration: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "failed to load configuration: %v\n", err)
+		return 1
 	}
 
 	keyRing, err := cfg.GetWebhookKeyRing()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to initialize webhook encryption key ring: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "failed to initialize webhook encryption key ring: %v\n", err)
+		return 1
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -51,8 +63,8 @@ func main() {
 
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to connect to PostgreSQL: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "failed to connect to PostgreSQL: %v\n", err)
+		return 1
 	}
 	defer pool.Close()
 
@@ -62,15 +74,11 @@ func main() {
 		RotateTo:  *rotateTo,
 	}
 
-	if _, err := runMigration(ctx, pool, keyRing, opts, os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "webhook secret migration failed: %v\n", err)
-		os.Exit(1)
+	if _, err := runMigration(ctx, pool, keyRing, opts, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "webhook secret migration failed: %v\n", err)
+		return 1
 	}
-}
-
-type webhookRow struct {
-	ID     uuid.UUID
-	Secret string
+	return 0
 }
 
 func runMigration(ctx context.Context, pool *pgxpool.Pool, keyRing *crypto.KeyRing, opts migrationOptions, out io.Writer) (migrationReport, error) {

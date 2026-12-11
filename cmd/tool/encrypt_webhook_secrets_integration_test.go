@@ -51,7 +51,7 @@ func setupMigrationTestDB(t *testing.T) (*pgxpool.Pool, repository.Store) {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	migrationFiles, err := filepath.Glob(filepath.Join("..", "..", "..", "migrations", "*.up.sql"))
+	migrationFiles, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
 	require.NoError(t, err)
 	require.NotEmpty(t, migrationFiles)
 	sort.Strings(migrationFiles)
