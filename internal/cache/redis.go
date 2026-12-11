@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -221,7 +222,7 @@ func (r *RedisCache) RateLimit(ctx context.Context, key string, limit int, windo
 	}
 
 	allowed := toInt64(raw[0]) == 1
-	remaining := int(toInt64(raw[1]))
+	remaining := clampNonNegativeInt(toInt64(raw[1]))
 	retryAfterMs := toInt64(raw[2])
 	resetAfterMs := toInt64(raw[3])
 
@@ -247,6 +248,16 @@ func toInt64(val any) int64 {
 	default:
 		return 0
 	}
+}
+
+func clampNonNegativeInt(v int64) int {
+	if v <= 0 {
+		return 0
+	}
+	if v > math.MaxInt {
+		return math.MaxInt
+	}
+	return int(v)
 }
 
 // Ping verifies Redis connectivity.
