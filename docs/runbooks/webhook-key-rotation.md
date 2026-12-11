@@ -40,14 +40,14 @@ WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID=k2
 Verify how many rows still use `k1`:
 
 ```bash
-go run ./cmd/tools/encrypt-webhook-secrets --rotate-to=k2 --dry-run
+go run ./cmd/tool encrypt-webhook-secrets --rotate-to=k2 --dry-run
 ```
 
 ### Step 5: Re-Encrypt Old Ciphertexts to `k2`
 Run the rotation tool with both `k1` and `k2` present in `WEBHOOK_ENCRYPTION_KEYS`:
 
 ```bash
-go run ./cmd/tools/encrypt-webhook-secrets --rotate-to=k2 --batch-size=100
+go run ./cmd/tool encrypt-webhook-secrets --rotate-to=k2 --batch-size=100
 ```
 Expected output:
 ```text

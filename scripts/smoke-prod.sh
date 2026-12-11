@@ -350,8 +350,8 @@ if [ -z "${ADMIN_TOK}" ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker 
         echo "FAILED registering smoke admin user (HTTP ${ADMIN_REG_CODE})"
         exit 1
     fi
-    if ! docker compose -f docker-compose.prod.yml exec -T api /app/create-admin --email "${SMOKE_ADMIN_EMAIL}" >/dev/null 2>&1; then
-        echo "FAILED promoting smoke admin via /app/create-admin"
+    if ! docker compose -f docker-compose.prod.yml exec -T api /app/tool create-admin --email "${SMOKE_ADMIN_EMAIL}" >/dev/null 2>&1; then
+        echo "FAILED promoting smoke admin via /app/tool create-admin"
         exit 1
     fi
     ADMIN_LOGIN_CODE=$(curl -skL -o "${TEMP_DIR}/admin_login.json" -w "%{http_code}" -X POST "${BASE_URL}/api/v1/auth/login" \
@@ -364,7 +364,7 @@ if [ -z "${ADMIN_TOK}" ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker 
     ADMIN_TOK=$(json_extract "data.get('access_token') or data.get('data', {}).get('access_token', '')" < "${TEMP_DIR}/admin_login.json" 2>/dev/null || jq -r '.access_token // .data.access_token' "${TEMP_DIR}/admin_login.json")
 fi
 if [ -z "${ADMIN_TOK}" ] || [ -z "${LOCKOUT_USER_ID}" ]; then
-    echo "FAILED: unable to bootstrap admin via /app/create-admin (is docker compose api running?)"
+    echo "FAILED: unable to bootstrap admin via /app/tool create-admin (is docker compose api running?)"
     exit 1
 fi
 UNLOCK_CODE=$(curl -skL -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/admin/users/${LOCKOUT_USER_ID}/unlock" \

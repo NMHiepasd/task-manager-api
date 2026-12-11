@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"task-manager-api/internal/config"
 	"task-manager-api/internal/domain"
@@ -17,14 +16,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func main() {
-	email := flag.String("email", "", "Email address of the existing user account to promote to admin")
-	flag.Parse()
+func execCreateAdmin(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("create-admin", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	email := fs.String("email", "", "Email address of the existing user account to promote to admin")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load configuration: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "failed to load configuration: %v\n", err)
+		return 1
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -32,15 +38,16 @@ func main() {
 
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to connect to PostgreSQL: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "failed to connect to PostgreSQL: %v\n", err)
+		return 1
 	}
 	defer pool.Close()
 
-	if err := runCreateAdmin(ctx, repository.New(pool), *email, os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "create-admin failed: %v\n", err)
-		os.Exit(1)
+	if err := runCreateAdmin(ctx, repository.New(pool), *email, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "create-admin failed: %v\n", err)
+		return 1
 	}
+	return 0
 }
 
 func runCreateAdmin(ctx context.Context, q repository.Querier, rawEmail string, out io.Writer) error {

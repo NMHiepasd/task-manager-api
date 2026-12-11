@@ -327,12 +327,12 @@ try {
             $prevEAP = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
-                docker compose -f docker-compose.prod.yml exec -T api /app/create-admin --email $smokeAdminEmail 2>&1 | Out-Null
+                docker compose -f docker-compose.prod.yml exec -T api /app/tool create-admin --email $smokeAdminEmail 2>&1 | Out-Null
                 $promoteExit = $LASTEXITCODE
             } finally {
                 $ErrorActionPreference = $prevEAP
             }
-            if ($promoteExit -ne 0) { throw "Failed promoting smoke admin via /app/create-admin (exit $promoteExit)" }
+            if ($promoteExit -ne 0) { throw "Failed promoting smoke admin via /app/tool create-admin (exit $promoteExit)" }
 
             $adminLoginOut = Join-Path $TempDir "admin_login.json"
             $adminLoginBody = @{ email = $smokeAdminEmail; password = $smokeAdminPass } | ConvertTo-Json
@@ -343,7 +343,7 @@ try {
         }
     }
     if (-not $adminTok -or -not $lockoutUserId) {
-        throw "Unable to bootstrap admin via /app/create-admin (is docker compose api running?)"
+        throw "Unable to bootstrap admin via /app/tool create-admin (is docker compose api running?)"
     }
     $unlockCode = Invoke-CurlPostJson -Url "$BaseUrl/api/v1/admin/users/$lockoutUserId/unlock" -JsonBody "{}" -Token $adminTok
     if ($unlockCode -ne "200") { throw "Admin unlock returned HTTP $unlockCode" }

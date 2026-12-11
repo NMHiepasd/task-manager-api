@@ -57,7 +57,7 @@ jobs:
           mkdir -p dist
           VERSION="${GITHUB_REF_NAME#v}"
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-w -s -X main.version=${VERSION}" -o "dist/task-manager-api-${GITHUB_REF_NAME}-linux-amd64" ./cmd/api
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-w -s" -o "dist/create-admin-${GITHUB_REF_NAME}-linux-amd64" ./cmd/tools/create-admin
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-w -s" -o "dist/tool-${GITHUB_REF_NAME}-linux-amd64" ./cmd/tool
 
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@v0.18.0
