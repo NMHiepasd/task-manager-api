@@ -33,4 +33,12 @@ Repository administrators can verify active protection via GitHub CLI:
 
 ```bash
 gh api repos/NMHiepasd/task-manager-api/branches/main/protection
+gh api repos/NMHiepasd/task-manager-api/rulesets --jq '.[] | {name, enforcement, target}'
 ```
+
+## Applied Status
+
+- **Date (UTC):** `2026-12-10`
+- **Ruleset:** `protect-main` (`enforcement: active`, `target: branch`, targeting default branch `main`)
+- **Verified via:** `gh api repos/NMHiepasd/task-manager-api/rulesets` (`{"enforcement":"active","name":"protect-main","target":"branch"}`)
+- **Enforced rules:** Restrict deletions, block force pushes, require linear history, require pull request before merging (with stale approval dismissal), require up-to-date branches and all 9 status checks above.

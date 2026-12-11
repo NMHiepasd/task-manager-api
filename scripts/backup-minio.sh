@@ -236,6 +236,11 @@ while IFS= read -r legacy_dir; do
     pruned=$((pruned + 1))
 done < <(find "$BACKUP_DIR" -maxdepth 1 -type d -name "${S3_BUCKET_NAME}_backup_*")
 
+# Clean up orphaned staging directories older than 24h (e.g., after OOM/SIGKILL bypassing trap)
+if [[ -n "${STAGING_PARENT:-}" && -d "$STAGING_PARENT" ]]; then
+    find "$STAGING_PARENT" -maxdepth 1 -type d -name ".staging.${S3_BUCKET_NAME}_backup_*" -mtime +0 -exec rm -rf {} + 2>/dev/null || true
+fi
+
 if (( pruned > 0 )); then
     echo "    Pruned:   ${pruned} old archive(s)/legacy dir(s) (retention: ${BACKUP_RETENTION_COUNT})"
 fi

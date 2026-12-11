@@ -1327,6 +1327,32 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 		assert.Equal(t, float64(0), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("tasks")))
 		assert.Equal(t, float64(0), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("projects")))
 	})
+
+	t.Run("NonTransactionalPartialBatchError_RecordsCommittedRows", func(t *testing.T) {
+		t.Parallel()
+		appMetrics := metrics.NewMetrics()
+		calls := 0
+		store := &mockWorkerStore{
+			deleteOldWebhookDeliveriesFn: func(_ context.Context, _ repository.DeleteOldWebhookDeliveriesParams) (int64, error) {
+				calls++
+				if calls == 1 {
+					return 2, nil
+				}
+				return 0, errors.New("db timeout on batch 2")
+			},
+		}
+
+		processor := &RedisTaskProcessor{
+			store:              store,
+			metrics:            appMetrics,
+			log:                log,
+			retentionBatchSize: 2,
+		}
+
+		err := processor.ProcessCleanupRetentionData(context.Background(), NewCleanupRetentionDataTask())
+		require.Error(t, err)
+		assert.Equal(t, float64(2), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("webhook_deliveries")))
+	})
 }
 
 func TestRedisTaskProcessor_ProcessPendingObjectDeletions(t *testing.T) {

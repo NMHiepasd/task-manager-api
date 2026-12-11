@@ -246,11 +246,11 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 			BatchLimit:  limit,
 		})
 	})
+	p.addRetentionPurgedMetric("webhook_deliveries", deliveriesDeleted)
 	if err != nil {
 		p.log.Error("Failed to delete old webhook deliveries", "error", err)
 		return fmt.Errorf("cleanup old webhook deliveries failed: %w", err)
 	}
-	p.addRetentionPurgedMetric("webhook_deliveries", deliveriesDeleted)
 
 	var attachmentsQueued int
 	var tasksPurged, projectsPurged int64
@@ -322,11 +322,11 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 			BatchLimit: limit,
 		})
 	})
+	p.addRetentionPurgedMetric("audit_logs", auditLogsDeleted)
 	if err != nil {
 		p.log.Error("Failed to delete old audit logs", "error", err)
 		return fmt.Errorf("cleanup old audit logs failed: %w", err)
 	}
-	p.addRetentionPurgedMetric("audit_logs", auditLogsDeleted)
 
 	p.log.Info("ADR-0025 data retention cleanup completed",
 		"deliveries_deleted", deliveriesDeleted,
