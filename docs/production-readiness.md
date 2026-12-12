@@ -34,19 +34,20 @@ This checklist tracks single-node engineering readiness for **Task Manager API**
 
 ## 5. Security, RBAC & Data Retention
 
-- [x] **RBAC & Admin Unlock**: Role demotion revokes refresh tokens and invalidates cache immediately; Smoke Test `[8/15]` automatically bootstraps an admin via `/app/create-admin` and verifies lockout (`401`) + unlock (`200`) + relogin (`200`) ([`docs/smoke-test.md`](smoke-test.md#L82-L87)).
-- [x] **Account Deletion, Owned Projects & Data Retention ([ADR-0025](adr/0025-data-retention-and-account-deletion.md), [ADR-0026](adr/0026-owned-projects-on-account-deletion.md))**: `DELETE /api/v1/me` blocks (`409`) when owning shared projects, soft-deletes solo owned projects, and anonymizes PII; `task:cleanup_retention_data` prunes `webhook_deliveries` (30d), `audit_logs` (90d), and hard-purges expired soft-deleted `tasks`/`projects` (30d) while enqueuing MinIO deletion; storage enqueue failures are logged and metered via `storage_delete_enqueue_failures_total`.
-- [x] **Security Scans (Candidate Commit `56899f6`)**: `govulncheck v1.10.0` (`0` vulnerabilities), `gosec` via `golangci-lint v2.15.0` (`0` issues), `Gitleaks v8.24.0` (`257` commits, `0` leaks), and `Trivy v0.76.2` on `local-image:1.2.4-rc` / `alpine:3.21.10` (`0` Critical/High vulnerabilities) recorded in [`docs/security.md`](security.md#L103-L112).
+- [x] **RBAC & Admin Unlock**: Role demotion revokes refresh tokens and invalidates cache immediately; all protected route groups enforce mandatory permissions via `protected(...)` (`internal/transport/http/route_helpers.go`) verified by `TestRouter_AllRoutesFailClosed`; Smoke Test `[8/15]` bootstraps an admin via `/app/tool create-admin` and verifies lockout (`401`) + unlock (`200`) + relogin (`200`) ([`docs/smoke-test.md`](smoke-test.md#L82-L87)).
+- [x] **Account Deletion, Owned Projects & Data Retention ([ADR-0025](adr/0025-data-retention-and-account-deletion.md), [ADR-0026](adr/0026-owned-projects-on-account-deletion.md))**: `DELETE /api/v1/me` blocks (`409`) when owning shared projects, soft-deletes solo owned projects, and anonymizes PII; `task:cleanup_retention_data` prunes `webhook_deliveries` (30d), `audit_logs` (90d), and hard-purges expired soft-deleted `tasks`/`projects` (30d) with keyset-batched attachment queuing and commit-safe metrics; storage enqueue failures are logged and metered via `storage_delete_enqueue_failures_total`.
+- [x] **Security Scans & CI Guardrails (`v1.2.5` Candidate `eabe57e`)**: `govulncheck`, `gosec`, `Gitleaks`, `Trivy` (`0` Critical/High after `klauspost/compress v1.20.2`), **CodeQL (Go)** (`0` open alerts), **OWASP ZAP DAST Baseline** (`0` High alerts), **Cosign Keyless + SPDX SBOM Attestation** (verified on GHCR digest), and targeted coverage gates (`scripts/check-coverage.sh`) recorded in [`docs/security.md`](security.md).
 
 ## 6. Performance & End-to-End Verification
 
-- [x] **k6 Load Test (Candidate Commit `34441b5`)**: `p95 = 14.28ms` (threshold `< 200ms`), `p99 = 17.12ms` (`< 500ms`), `98.87 req/s`, `0.00%` errors, `7,093/7,093` checks passed on local Docker Compose (`11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz`, k6 sharing host CPU with the API container) in [`docs/performance.md`](performance.md).
-- [x] **Extended Smoke Suite (Candidate Commit `56899f6`)**: `15/15 PASSED` with strict `/app/create-admin` lockout unlock verification, paired with `v1.2.4` encrypted DB (migration `15`, `2.6M`, `5s`) and `local MinIO remote` (`.tar.gz.age`) restore drills in [`docs/smoke-test.md`](smoke-test.md#L82-L90) and [`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md).
+- [x] **k6 Load Test & 3-Run `pprof` Profiling Case Study (`v1.2.5`, Commit `b54711f`)**: Median `p95 = 17.47 ms` (`±1.04 ms`, threshold `< 200 ms`), median `97.27 req/s`, CPU `13.92%–15.84%` across 3 consecutive local runs (`11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz`, Go `1.27.4`, `grafana/k6:0.54.0`) with CPU/heap `pprof` analysis in [`docs/performance.md`](performance.md#L300-L345).
+- [x] **Extended Smoke Suite (Candidate Commit `56899f6`)**: `15/15 PASSED` with strict admin lockout unlock verification, paired with `v1.2.4` encrypted DB (migration `15`, `2.6M`, `5s`) and `local MinIO remote` (`.tar.gz.age`) restore drills in [`docs/smoke-test.md`](smoke-test.md#L82-L90) and [`docs/runbooks/restore-drill-log.md`](runbooks/restore-drill-log.md).
 
 ## 7. Release & Registry Gates (Operator Actions)
 
 - [x] **Deprecate GitHub Release `v1.2.0`**: Marked GitHub Release `v1.2.0` as pre-release/deprecated without moving or deleting git tags.
-- [x] **Tag `v1.2.3`, Verify GHCR Image & Publish Release**: Released `v1.2.3` (see [`CHANGELOG.md`](../CHANGELOG.md)).
+- [x] **Branch Protection (`main`) & Automated Tag Releases**: Active `protect-main` ruleset enforcing PRs, 9 required status checks, linear history, and no force pushes ([`docs/repo-settings.md`](repo-settings.md)); tag-triggered `.github/workflows/release.yml` builds tested binaries, SPDX SBOM, and `SHA256SUMS` automatically on `v*` tags.
+- [x] **Releases `v1.2.3`, `v1.2.4` & `v1.2.5` Ready**: Published `v1.2.3` and `v1.2.4`; `v1.2.5` release notes and `CHANGELOG.md` ready for operator tagging ([`docs/RELEASE_NOTES_v1.2.5.md`](RELEASE_NOTES_v1.2.5.md)).
 
 ---
 

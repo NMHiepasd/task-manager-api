@@ -86,7 +86,10 @@ Full decision records (28 ADRs total) live in [`docs/adr/`](docs/adr):
 | **gosec** | `0` issues (`golangci-lint v2.15.0 --enable-only=gosec`) | [`docs/security.md`](docs/security.md#L103-L112) |
 | **Trivy** | `0` High/Critical OS or Go binary CVEs (`alpine:3.21.10`) | [`docs/security.md`](docs/security.md#L103-L112) |
 | **Gitleaks** | `0` secret leaks across `257` commits (`3.25 MB`) | [`docs/security.md`](docs/security.md#L103-L112) |
-| **k6 Load Test** | `p95 = 14.28ms`, `p99 = 17.12ms`, `98.87 req/s`, `0.00%` errors (local `i5-1135G7 @ 2.40GHz`) | [`docs/performance.md`](docs/performance.md) |
+| **CodeQL (Go)** | `0` open alerts (`github/codeql-action@v4.39.6`, weekly + PR) | [`docs/security.md`](docs/security.md#L175-L185) |
+| **DAST Baseline (ZAP)** | `0` High alerts (`zap-api-scan.py -S` on OpenAPI spec) | [`docs/security.md`](docs/security.md#L187-L193) |
+| **Coverage Gates** | `service` `70.4%` (≥65%), `authz` `94.3%` (≥80%), `auth_service` `80.2%`, `outbox_relay` `85.3%` (≥70%) | [`scripts/check-coverage.sh`](scripts/check-coverage.sh) |
+| **k6 + pprof (3 runs)** | Median `p95 = 17.47ms` (`±1.04ms`), `97.27 req/s`, CPU `13.9%–15.8%` (local `i5-1135G7 @ 2.40GHz`) | [`docs/performance.md`](docs/performance.md#L300-L345) |
 | **Local Smoke Suite** | `15/15 PASSED` (2-replica outbox dedup, `enc:v1:`, admin unlock, Prometheus alerts) | [`docs/smoke-test.md`](docs/smoke-test.md#L82-L90) |
 
 ### Verifying Container Image & SBOM
@@ -155,5 +158,5 @@ Consistent with a zero-infrastructure-cost, single-node portfolio architecture, 
 - **Architecture & Schema:** [`docs/architecture.md`](docs/architecture.md) · [`docs/erd.md`](docs/erd.md) · [`docs/engineering-notes.md`](docs/engineering-notes.md) · [`docs/adr/`](docs/adr)
 - **Setup & Config:** [`docs/configuration.md`](docs/configuration.md) · [`docs/development.md`](docs/development.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - **Operations & Runbooks:** [`docs/production-readiness.md`](docs/production-readiness.md) · [`docs/runbooks/backup-restore.md`](docs/runbooks/backup-restore.md) · [`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md) · [`docs/runbooks/alerts.md`](docs/runbooks/alerts.md)
-- **Security & Verification:** [`SECURITY.md`](SECURITY.md) · [`docs/security.md`](docs/security.md) · [`docs/performance.md`](docs/performance.md) · [`docs/smoke-test.md`](docs/smoke-test.md) · [`docs/reliability-tests.md`](docs/reliability-tests.md) · [`docs/webhooks.md`](docs/webhooks.md)
+- **Security & Verification:** [`SECURITY.md`](SECURITY.md) · [`docs/security.md`](docs/security.md) · [`docs/repo-settings.md`](docs/repo-settings.md) · [`docs/performance.md`](docs/performance.md) · [`docs/smoke-test.md`](docs/smoke-test.md) · [`docs/reliability-tests.md`](docs/reliability-tests.md) · [`docs/webhooks.md`](docs/webhooks.md)
 - **Releases:** [`CHANGELOG.md`](CHANGELOG.md) · [`LICENSE`](LICENSE)
