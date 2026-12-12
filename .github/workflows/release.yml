@@ -68,6 +68,8 @@ jobs:
           path: .
           format: spdx-json
           output-file: dist/sbom-${{ github.ref_name }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
 
       - name: Generate SHA-256 Checksums
         run: |
