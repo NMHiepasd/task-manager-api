@@ -11,6 +11,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.5] - 2026-12-12
+
+> **Release Note:** Patch release adding free CI security/quality guardrails (CodeQL, OWASP ZAP DAST baseline, Cosign SBOM attestation, per-package coverage gates, tag-triggered GitHub Releases, active `main` branch protection), a 3-run `pprof` + `k6` profiling case study, unified stdlib `cmd/tool` CLI, and post-`v1.2.4` reliability fixes. See [`docs/RELEASE_NOTES_v1.2.5.md`](docs/RELEASE_NOTES_v1.2.5.md).
+
+### Added
+- **CodeQL Go Static Analysis (G3)**: Added `.github/workflows/codeql.yml` (push/PR to `main` + weekly schedule, pinned `github/codeql-action/*@v4.39.6`) uploading Go SARIF results to GitHub Code Scanning and documented alert triage in [`docs/security.md`](docs/security.md).
+- **OWASP ZAP DAST Baseline (G4)**: Added `.github/workflows/dast-baseline.yml` spinning up an ephemeral stack (`docker compose up -d --wait api`) for passive OpenAPI scanning (`zap-api-scan.py -S`), failing on `High` alerts, storing HTML/JSON artifacts, and tracking exceptions in `.zap/rules.tsv`.
+- **Cosign SPDX SBOM Attestation (G5)**: Added keyless `cosign attest --type spdxjson` step to `.github/workflows/ci.yml` and digest-pinned `cosign verify` / `cosign verify-attestation` guides in [`README.md`](README.md) and [`SECURITY.md`](SECURITY.md).
+- **Critical Package & File Coverage Gates (G6)**: Added `scripts/check-coverage.sh` wired into CI to publish `coverage-by-package.txt` and enforce minimum coverage (`internal/service` ≥ 65%, `internal/authz` ≥ 80%, `internal/service/auth_service.go` ≥ 70%, `internal/worker/outbox_relay.go` ≥ 70%).
+- **Automated Tag Releases & Main Branch Protection (G7, G8)**: Added `.github/workflows/release.yml` (extracts matching `CHANGELOG.md` notes, runs `go test -race -short ./...`, builds Linux binaries + SPDX SBOM + `SHA256SUMS`, publishes GitHub Release on `v*` tags) and documented active `protect-main` ruleset in [`docs/repo-settings.md`](docs/repo-settings.md).
+- **Profiling Case Study (`pprof` + `k6`, G9)**: Recorded 3-run local profiling baseline in [`docs/performance.md`](docs/performance.md) (median `p95 = 17.47 ms`, `97.27 req/s`, CPU 13.9%–15.8%, confirming `bcrypt` cost 12 on login and socket I/O in steady state).
+- **New Endpoint Security & Docs Checklist (G2)**: Added standardized 7-item endpoint checklist to [`CONTRIBUTING.md`](CONTRIBUTING.md) and `.github/pull_request_template.md`.
+
+### Changed
+- **Mandatory Permission Route Helper (G1)**: Added `protected(group, method, path, perm, handlers...)` in `internal/transport/http/route_helpers.go` (panics on empty permission) and migrated project, task, comment, attachment, tag, webhook, and admin route groups in `internal/transport/http/router.go`.
+- **Unified stdlib Admin/Maintenance CLI**: Consolidated `cmd/tools/create-admin` and `cmd/tools/encrypt-webhook-secrets` into `cmd/tool` using stdlib `flag.NewFlagSet` (zero new dependencies), shipping `/app/tool` in `Dockerfile` and updating `Makefile`, `.github/workflows/release.yml`, `scripts/smoke-prod.{sh,ps1}`, and webhook runbooks.
+- **Dependency Update Workflow**: Removed `.github/dependabot.yml` weekly version-update PRs while keeping weekly `.github/workflows/security-scheduled.yml` (`govulncheck` + `Trivy`) and GitHub Dependabot Security Alerts.
+
+### Fixed
+- **MinIO Backup Staging Race & Strict `.sha256` Restore Checks (B1)**: Staged MinIO archives outside `BACKUP_DIR` with atomic moves and 24h stale staging cleanup in `scripts/backup-minio.sh`, required `.sha256` verification on restore in `scripts/restore-minio-drill.sh` (with `shasum -a 256` fallback) and `scripts/restore-from-offsite.sh`, and passed `BACKUP_REQUIRE_ENCRYPTION="true"` consistently in `deploy/backup/run-backup.sh`.
+- **Retention Config Validation, Keyset Batching & Commit-Safe Metrics (B2a)**: Rejected `<= 0` for all 4 `RETENTION_*` env vars in `Config.Validate`, updated `ListAttachmentKeysForExpiredTasks` to keyset-batched pagination (`ta.id > @cursor_id LIMIT @batch_limit`), and recorded `RetentionPurgedRowsTotal` after `WithTx` commit for transactional purges (and before error return for non-transactional partial batches).
+- **Idempotency Race Test & `UPDATE` Soft-Delete SQL Lint (B2b)**: Added unit test covering `pgx.ErrNoRows` → `409 IDEMPOTENCY_IN_PROGRESS` in `idempotency_test.go`, extended `TestQueriesSoftDeleteLint` to check `UPDATE` statements, and added missing `deleted_at IS NULL` filters to `UnassignTasksByProjectAndUser`, `RecordFailedLogin`, and `ResetFailedLogin`.
+- **Runbook & Security Docs Cleanup (B3)**: Removed duplicated `backup_s3_ro` block and specified admin MinIO credentials for DR restore in [`docs/runbooks/backup-restore.md`](docs/runbooks/backup-restore.md), synced latest drill summaries in [`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md), and updated the `cosign` example in [`docs/security.md`](docs/security.md).
+- **CodeQL Alert #1 & Trivy CVE Remediation**: Bounded `int64 -> int` conversion in `internal/cache/redis.go` (`clampNonNegativeInt`) closing CodeQL `go/incorrect-integer-conversion`, and upgraded `github.com/klauspost/compress` to `v1.20.2` (`CVE-2026-116591`).
+
+---
+
 ## [1.2.4] - 2026-12-10
 
 > **Release Note:** Patch release hardening MinIO off-site backup encryption, transactional retention durability, static SQL/route guardrails, and documentation accuracy with zero added containers and zero infrastructure cost. See [`docs/RELEASE_NOTES_v1.2.4.md`](docs/RELEASE_NOTES_v1.2.4.md).
