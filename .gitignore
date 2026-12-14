@@ -10,6 +10,7 @@ tmp/
 # Test binary and coverage
 *.test
 *.out
+coverage
 coverage.html
 
 # Environment variables

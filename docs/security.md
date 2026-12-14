@@ -67,6 +67,8 @@ sequenceDiagram
     end
 ```
 
+> **Accepted Trade-Off (`POST /api/v1/auth/register` `409 Conflict`):** Unlike `POST /api/v1/auth/login`—which returns a uniform `401 Unauthorized` across non-existent emails, wrong passwords, and locked accounts ([ADR-0022](adr/0022-login-response-and-lockout-abuse.md))—`POST /api/v1/auth/register` returns `409 Conflict` when an email is already registered. Because this single-node API intentionally omits outbound SMTP and email verification, silently returning `201`/`202` would leave legitimate users without a recovery path. Enumeration risk is mitigated by per-IP rate limiting on `/api/v1/auth/*` (`5 req/min`, burst `10`).
+
 ### 3.3 SSRF Protection for Webhook Dispatcher (API7)
 Outbound webhook deliveries are protected against Server-Side Request Forgery via a hardened HTTP transport:
 ```mermaid
@@ -94,13 +96,36 @@ The API implements mutation idempotency via the `Idempotency-Key` header:
 The codebase is continuously verified using a defense-in-depth suite of automated security scanners in the CI pipeline and pre-release audits. Published GHCR container images are signed keyless via **Cosign (Sigstore OIDC)**, accompanied by an **SPDX SBOM** generated with **Syft** and **SLSA build provenance attestations** (`actions/attest-build-provenance`):
 
 ```bash
+IMAGE_DIGEST="ghcr.io/nmhiepasd/task-manager-api@sha256:<digest>"
+
 cosign verify \
   --certificate-identity-regexp="https://github.com/NMHiepasd/task-manager-api/.github/workflows/ci.yml@.*" \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-  ghcr.io/nmhiepasd/task-manager-api:1.2.4
+  "${IMAGE_DIGEST}"
+
+cosign verify-attestation \
+  --type spdxjson \
+  --certificate-identity-regexp="https://github.com/NMHiepasd/task-manager-api/.github/workflows/ci.yml@.*" \
+  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+  "${IMAGE_DIGEST}"
 ```
 
-### 4.1 Security Scan Results Matrix (v1.2.4 Candidate — Audited: 2026-12-10, Commit: `56899f6`)
+### 4.1 Security Scan Results Matrix (v1.2.5 — Audited: 2026-12-11, Commit: `eabe57e`)
+
+*Environment: GitHub Actions `ubuntu-latest`, Go `1.27.4` (10/10 CI checks passing)*
+
+| Security Tool | Version | Scan Date | Commit / Target | Findings Count | Severity Breakdown | Status / Resolution |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **govulncheck** | `v1.9.0` (`go1.27.4`) | 2026-12-11 | `eabe57e` (`./...`) | **0 vulnerabilities** | 0 Critical, 0 High | 0 vulnerabilities in application code and imported packages. |
+| **gosec** | `v2.30.0` / `golangci-lint v2.15.0` | 2026-12-11 | `eabe57e` (`./...`) | **0 issues** | 0 Critical, 0 High | Verified in `Code Linting` and `Security Vulnerability Scan` jobs. |
+| **Trivy** | `aquasecurity/trivy-action@v0.36.0` | 2026-12-11 | `eabe57e` (`alpine:3.21.10`, `/app/server`, `/app/tool`) | **0 container vulnerabilities** | 0 Critical, 0 High | 0 OS or Go binary CVEs after bumping `github.com/klauspost/compress` to `v1.20.2` (`CVE-2026-116591`). |
+| **Gitleaks** | `gitleaks-action@v2.3.9` | 2026-12-11 | `eabe57e` (full git history) | **0 secret leaks** | 0 Leaks | Full git history scanned cleanly (`no leaks found`). |
+| **CodeQL (Go)** | `github/codeql-action@v4.39.6` | 2026-12-11 | `eabe57e` (`./...`) | **0 open alerts** | 0 Critical, 0 High | Alert `#1` in `internal/cache/redis.go` resolved and verified closed. |
+| **OWASP ZAP DAST** | `ghcr.io/zaproxy/zaproxy:stable` (`-S`) | 2026-12-11 | `eabe57e` (`docs/swagger/swagger.json`) | **0 High alerts** | 0 High | Passive OpenAPI scan against ephemeral stack passed with 0 High-severity alerts. |
+
+#### Historical Security Scan Matrices
+
+##### v1.2.4 Candidate Audit (2026-12-10, Commit: `56899f6`)
 
 *Environment: Windows 11 + Docker Desktop `29.10.1`, Go `1.27.4`*
 
@@ -110,8 +135,6 @@ cosign verify \
 | **gosec** | `golangci-lint v2.15.0` (`gosec` analyzer) | 2026-12-10 | `56899f6` (`./...`) | **0 issues** | 0 Critical, 0 High | Verified via `golangci-lint run --enable-only=gosec --timeout=5m`. |
 | **Trivy** | `v0.76.2` | 2026-12-10 | `56899f6` (`local-image:1.2.4-rc` / `alpine:3.21.10`) | **0 container vulnerabilities** | 0 Critical, 0 High | 0 OS vulnerabilities (`alpine 3.21.10`) and 0 Go binary vulnerabilities (`app/server`, `app/create-admin`). |
 | **Gitleaks** | `v8.24.0` | 2026-12-10 | `56899f6` (257 commits scanned) | **0 secret leaks** | 0 Leaks | Full git history (`3.25 MB`, 257 commits) scanned cleanly with `no leaks found` (2 non-secret CI placeholder false positives from `669abb1` explicitly documented in `.gitleaksignore`). |
-
-#### Historical Security Scan Matrices
 
 ##### v1.2.3 Candidate Audit (2026-12-07, Commit: `e258f8d`)
 
@@ -130,8 +153,6 @@ cosign verify \
 | **gosec** | `dev` (CI `v2.30.0`) | 2026-12-04 | `8642e7d` (`./...`) | **0 real vulnerabilities** (8 triaged false positives) | 0 Critical, 0 High exploitable | 8 annotated `//nolint:gosec` false positives (`G101` constants in `refresh_tokens.sql.go` and `task.go`; bounded `G115` casts in `processor.go`). |
 | **Trivy** | `v0.76.2` | 2026-12-04 | `8642e7d` (`local-image:1.2.2-rc` / `alpine:3.21.10`) | **0 container vulnerabilities** | 0 Critical, 0 High (unfixed) | 0 OS vulnerabilities (`alpine 3.21.10`) and 0 Go binary vulnerabilities (`app/server`, `app/create-admin`). |
 | **Gitleaks** | `v8.30.1` | 2026-12-04 | `8642e7d` (208 commits scanned) | **0 secret leaks** | 0 Leaks | Full git history (`2.89 MB`, 208 commits) scanned cleanly with `no leaks found`. |
-
-#### Historical Security Scan Matrices
 
 ##### v1.1.1 / Pre-v1.2.0 Audit (2026-11-22, Commit: `6da67f3`)
 

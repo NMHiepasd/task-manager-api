@@ -14,10 +14,10 @@
 
 - **Type-safe SQL & Clean Architecture:** Gin + `pgx/v5` + `sqlc` across Handler → Service (`WithTx`) → Repository, returning strict **RFC 9457** `application/problem+json` errors ([ADR-0001](docs/adr/0001-why-gin-sqlc-pgx.md)).
 - **Reliable Event Delivery:** Transactional Outbox (`FOR UPDATE SKIP LOCKED`) + dedicated `redis-queue` (`noeviction` + AOF) + HMAC-SHA256 V2 replay-resistant webhooks with anti-SSRF IP filtering ([ADR-0020](docs/adr/0020-transactional-outbox-pattern.md), [`docs/webhooks.md`](docs/webhooks.md)).
-- **Defense-in-Depth Security:** Anti-IDOR (`404` on unauthorized resources), uniform `401` lockout protection, key-ring AES-256-GCM encryption at rest, and `0` High/Critical findings across `govulncheck`, `gosec`, `Trivy`, and `Gitleaks` ([`docs/security.md`](docs/security.md#L96-L103)).
+- **Defense-in-Depth Security:** Anti-IDOR (`404` on unauthorized resources), uniform `401` lockout protection, key-ring AES-256-GCM encryption at rest, and `0` High/Critical findings across `govulncheck`, `gosec`, `Trivy`, and `Gitleaks` ([`docs/security.md`](docs/security.md#L113-L124)).
 - **Measured Performance:** `p95 = 14.28ms` (`< 200ms` threshold) and `p99 = 17.12ms` at `98.87 req/s` with `0.00%` error rate in local k6 load testing on `11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz` ([`docs/performance.md`](docs/performance.md)).
-- **Least-Privilege Off-Site Backups:** `backup` (`backup_ro` + `backup_s3_ro` + `age` encryption, no Docker socket, no Internet) + isolated `offsite-sync` (`rclone copy`, `/backups:ro`), empirically verified at **`5s` DB restore** for 100k+ seeded tasks ([`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md#L33-L35)).
-- **Full Single-Node Observability:** Prometheus RED + DB/Redis + `node_exporter` + `cAdvisor` metrics, provisioned Grafana dashboards, and 24 alert rules verified live to Discord/Slack ([`docs/runbooks/alerts.md`](docs/runbooks/alerts.md#L160-L176)).
+- **Least-Privilege Off-Site Backups:** `backup` (`backup_ro` + `backup_s3_ro` + `age` encryption, no Docker socket, no Internet) + isolated `offsite-sync` (`rclone copy`, `/backups:ro`), empirically verified at **`5s` DB restore** for 100k+ seeded tasks ([`docs/runbooks/restore-drill-log.md`](docs/runbooks/restore-drill-log.md#L35-L36)).
+- **Full Single-Node Observability:** Prometheus RED + DB/Redis + `node_exporter` + `cAdvisor` metrics, provisioned Grafana dashboards, and 24 alert rules verified live to Discord/Slack ([`docs/runbooks/alerts.md`](docs/runbooks/alerts.md#L162-L184)).
 
 ---
 
@@ -82,15 +82,15 @@ Full decision records (28 ADRs total) live in [`docs/adr/`](docs/adr):
 
 | Check | Result | Evidence |
 | :--- | :--- | :--- |
-| **govulncheck** | `0` application vulnerabilities (`v1.10.0`, `go1.27.4`) | [`docs/security.md`](docs/security.md#L103-L112) |
-| **gosec** | `0` issues (`golangci-lint v2.15.0 --enable-only=gosec`) | [`docs/security.md`](docs/security.md#L103-L112) |
-| **Trivy** | `0` High/Critical OS or Go binary CVEs (`alpine:3.21.10`) | [`docs/security.md`](docs/security.md#L103-L112) |
-| **Gitleaks** | `0` secret leaks across `257` commits (`3.25 MB`) | [`docs/security.md`](docs/security.md#L103-L112) |
-| **CodeQL (Go)** | `0` open alerts (`github/codeql-action@v4.39.6`, weekly + PR) | [`docs/security.md`](docs/security.md#L175-L185) |
-| **DAST Baseline (ZAP)** | `0` High alerts (`zap-api-scan.py -S` on OpenAPI spec) | [`docs/security.md`](docs/security.md#L187-L193) |
+| **govulncheck** | `0` application vulnerabilities (`v1.9.0`, `go1.27.4`) | [`docs/security.md`](docs/security.md#L113-L124) |
+| **gosec** | `0` issues (`v2.30.0` / `golangci-lint v2.15.0`) | [`docs/security.md`](docs/security.md#L113-L124) |
+| **Trivy** | `0` High/Critical OS or Go binary CVEs (`alpine:3.21.10`) | [`docs/security.md`](docs/security.md#L113-L124) |
+| **Gitleaks** | `0` secret leaks across full git history | [`docs/security.md`](docs/security.md#L113-L124) |
+| **CodeQL (Go)** | `0` open alerts (`github/codeql-action@v4.39.6`, weekly + PR) | [`docs/security.md`](docs/security.md#L196-L204) |
+| **DAST Baseline (ZAP)** | `0` High alerts (`zap-api-scan.py -S` on OpenAPI spec) | [`docs/security.md`](docs/security.md#L206-L212) |
 | **Coverage Gates** | `service` `70.4%` (≥65%), `authz` `94.3%` (≥80%), `auth_service` `80.2%`, `outbox_relay` `85.3%` (≥70%) | [`scripts/check-coverage.sh`](scripts/check-coverage.sh) |
-| **k6 + pprof (3 runs)** | Median `p95 = 17.47ms` (`±1.04ms`), `97.27 req/s`, CPU `13.9%–15.8%` (local `i5-1135G7 @ 2.40GHz`) | [`docs/performance.md`](docs/performance.md#L300-L345) |
-| **Local Smoke Suite** | `15/15 PASSED` (2-replica outbox dedup, `enc:v1:`, admin unlock, Prometheus alerts) | [`docs/smoke-test.md`](docs/smoke-test.md#L82-L90) |
+| **k6 + pprof (3 runs)** | Median `p95 = 17.47ms` (`±1.04ms`), `97.27 req/s`, CPU `13.9%–15.8%` (local `i5-1135G7 @ 2.40GHz`) | [`docs/performance.md`](docs/performance.md#L301-L343) |
+| **Local Smoke Suite** | `15/15 PASSED` (2-replica outbox dedup, `enc:v1:`, admin unlock, Prometheus alerts) | [`docs/smoke-test.md`](docs/smoke-test.md#L82-L89) |
 
 ### Verifying Container Image & SBOM
 
@@ -137,7 +137,7 @@ cosign verify-attestation \
 
 ## Known Limitations & Out of Scope by Design
 
-This system follows production-grade single-node engineering practices and is verified via local Docker Compose smoke tests and restore drills ([`docs/production-readiness.md`](docs/production-readiness.md#L53-L70)):
+This system follows production-grade single-node engineering practices and is verified via local Docker Compose smoke tests and restore drills ([`docs/production-readiness.md`](docs/production-readiness.md#L54-L71)):
 
 - No PostgreSQL replication / automatic failover, Redis Sentinel/Cluster, or distributed MinIO.
 - No centralized log aggregation (Loki/ELK) or external KMS/MFA/CAPTCHA; logs use Docker `json-file` rotation.

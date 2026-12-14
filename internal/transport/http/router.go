@@ -334,11 +334,13 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 
 		// System metrics endpoint (protected: admin and auditor only)
 		if deps.Metrics != nil && deps.TokenMaker != nil {
-			v1.GET("/system/metrics",
-				middleware.AuthMiddleware(deps.TokenMaker),
-				middleware.RequirePermission(domain.PermissionSystemMetrics),
-				gin.WrapH(promhttp.HandlerFor(deps.Metrics.Registry, promhttp.HandlerOpts{})),
-			)
+			systemGroup := v1.Group("/system")
+			systemGroup.Use(middleware.AuthMiddleware(deps.TokenMaker))
+			{
+				protected(systemGroup, http.MethodGet, "/metrics", domain.PermissionSystemMetrics,
+					gin.WrapH(promhttp.HandlerFor(deps.Metrics.Registry, promhttp.HandlerOpts{})),
+				)
+			}
 		}
 
 		// Admin endpoints (protected)
