@@ -31,12 +31,16 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           govulncheck ./... | tee govulncheck-report.txt
 
+      - name: Normalize lowercase repository name
+        id: repo
+        run: echo "lower=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
       - name: Run Trivy on latest GHCR main image
         id: trivy
         continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository }}:main
+          image-ref: ghcr.io/${{ steps.repo.outputs.lower }}:main
           format: "table"
           output: "trivy-scheduled-report.txt"
           exit-code: "1"
