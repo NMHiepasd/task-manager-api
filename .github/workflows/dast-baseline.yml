@@ -32,12 +32,15 @@ jobs:
           curl -fsS http://localhost:8080/healthz
 
       - name: Run OWASP ZAP Baseline (OpenAPI passive scan)
+        id: zap
         run: |
           mkdir -p .zap-out
           chmod 777 .zap-out
           docker run --rm --network host \
-            -v "${PWD}:/zap/wrk:rw" \
-            ghcr.io/zaproxy/zaproxy:stable \
+            -v "${PWD}/docs/swagger:/zap/wrk/docs/swagger:ro" \
+            -v "${PWD}/.zap:/zap/wrk/.zap:ro" \
+            -v "${PWD}/.zap-out:/zap/wrk/.zap-out:rw" \
+            ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
             zap-api-scan.py \
             -t /zap/wrk/docs/swagger/swagger.json \
             -f openapi \
@@ -50,7 +53,7 @@ jobs:
             -J /zap/wrk/.zap-out/zap-baseline-report.json
 
       - name: Fail on High-severity alerts
-        if: always()
+        if: ${{ !cancelled() && (steps.zap.outcome == 'success' || steps.zap.outcome == 'failure') }}
         run: |
           python3 - <<'PY'
           import json, os, sys
@@ -93,7 +96,7 @@ jobs:
 
       - name: Upload ZAP DAST Report
         uses: actions/upload-artifact@v4.6.1
-        if: always()
+        if: ${{ !cancelled() && (steps.zap.outcome == 'success' || steps.zap.outcome == 'failure') }}
         with:
           name: zap-dast-baseline-report
           path: |
