@@ -5,18 +5,18 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "==> [1/5] backup-minio.sh --dry-run with age recipient..."
+echo "==> [1/8] backup-minio.sh --dry-run with age recipient..."
 out1="$(APP_ENV=production BACKUP_AGE_RECIPIENT=age1examplekey1234567890 bash "${ROOT_DIR}/scripts/backup-minio.sh" --dry-run)"
 echo "$out1" | grep -q '\.tar\.gz\.age'
 echo "$out1" | grep -q 'age (client-side)'
 
-echo "==> [2/5] backup-minio.sh --dry-run rejects missing recipient in production..."
+echo "==> [2/8] backup-minio.sh --dry-run rejects missing recipient in production..."
 if APP_ENV=production BACKUP_AGE_RECIPIENT="" bash "${ROOT_DIR}/scripts/backup-minio.sh" --dry-run 2>/dev/null; then
     echo "FAIL: expected backup-minio.sh to reject missing BACKUP_AGE_RECIPIENT in production" >&2
     exit 1
 fi
 
-echo "==> [3/5] sync.sh --dry-run refuses unencrypted MinIO artifacts..."
+echo "==> [3/8] sync.sh --dry-run refuses unencrypted MinIO artifacts..."
 mkdir -p "${TMP_DIR}/bad/minio/task-attachments_backup_20261201_020000Z"
 touch "${TMP_DIR}/bad/minio/task-attachments_backup_20261201_020000Z/secret.png"
 if BACKUP_ROOT="${TMP_DIR}/bad" RCLONE_REMOTE="offsite:bucket" bash "${ROOT_DIR}/deploy/offsite-sync/sync.sh" --dry-run 2>/dev/null; then
@@ -31,14 +31,14 @@ if BACKUP_ROOT="${TMP_DIR}/bad-tar" RCLONE_REMOTE="offsite:bucket" bash "${ROOT_
     exit 1
 fi
 
-echo "==> [4/5] sync.sh --dry-run accepts encrypted .tar.gz.age + .sha256..."
+echo "==> [4/8] sync.sh --dry-run accepts encrypted .tar.gz.age + .sha256..."
 mkdir -p "${TMP_DIR}/good/minio"
 touch "${TMP_DIR}/good/minio/task-attachments_backup_20261201_020000Z.tar.gz.age"
 touch "${TMP_DIR}/good/minio/task-attachments_backup_20261201_020000Z.tar.gz.age.sha256"
 out4="$(BACKUP_ROOT="${TMP_DIR}/good" RCLONE_REMOTE="offsite:bucket" bash "${ROOT_DIR}/deploy/offsite-sync/sync.sh" --dry-run)"
 echo "$out4" | grep -q '\*\.tar\.gz\.age'
 
-echo "==> [5/5] prune-remote.sh --dry-run prunes only expired snapshots by filename timestamp..."
+echo "==> [5/8] prune-remote.sh --dry-run prunes only expired snapshots by filename timestamp..."
 TODAY_TS="$(date -u +"%Y%m%d_020000Z")"
 cat <<EOF > "${TMP_DIR}/remote-files.txt"
 postgres/task_manager_backup_20200101_020000Z.dump.age
@@ -93,6 +93,41 @@ TEST_RACE_BACKUP_ROOT="$RACE_ROOT" TEST_ROOT_DIR="$ROOT_DIR" \
     BACKUP_AGE_RECIPIENT="age1examplekey1234567890" \
     bash "${ROOT_DIR}/scripts/backup-minio.sh" >/dev/null
 
+DOT_ROOT="${TMP_DIR}/dot-backup-root"
+mkdir -p "${DOT_ROOT}/minio"
+(
+    cd "${DOT_ROOT}/minio"
+    TEST_RACE_BACKUP_ROOT="$DOT_ROOT" TEST_ROOT_DIR="$ROOT_DIR" \
+        PATH="${TMP_DIR}/bin-race:${PATH}" \
+        BACKUP_DIR="." \
+        S3_SECRET_KEY="dummy-secret" \
+        BACKUP_AGE_RECIPIENT="age1examplekey1234567890" \
+        bash "${ROOT_DIR}/scripts/backup-minio.sh" >/dev/null
+)
+
+FB_ROOT="${TMP_DIR}/fallback-root"
+FB_TMP="${TMP_DIR}/fallback-tmp"
+mkdir -p "${FB_ROOT}/minio" "${FB_TMP}/staging.task-attachments_backup_20200101_000000Z.orphan"
+touch -d "2 days ago" "${FB_TMP}/staging.task-attachments_backup_20200101_000000Z.orphan" 2>/dev/null || true
+chmod 555 "$FB_ROOT"
+if [[ ! -w "$FB_ROOT" ]]; then
+    fb_err="$(
+        TMPDIR="$FB_TMP" TEST_RACE_BACKUP_ROOT="$FB_ROOT" TEST_ROOT_DIR="$ROOT_DIR" \
+            PATH="${TMP_DIR}/bin-race:${PATH}" \
+            BACKUP_DIR="${FB_ROOT}/minio" \
+            S3_SECRET_KEY="dummy-secret" \
+            BACKUP_AGE_RECIPIENT="age1examplekey1234567890" \
+            bash "${ROOT_DIR}/scripts/backup-minio.sh" 2>&1 >/dev/null
+    )"
+    echo "$fb_err" | grep -qi "falling back"
+    if [[ -d "${FB_TMP}/staging.task-attachments_backup_20200101_000000Z.orphan" ]]; then
+        echo "FAIL: expected fallback staging orphan in TMPDIR to be pruned" >&2
+        chmod 755 "$FB_ROOT"
+        exit 1
+    fi
+fi
+chmod 755 "$FB_ROOT"
+
 echo "==> [7/8] restore scripts fail explicitly when .sha256 sidecar is missing..."
 mkdir -p "${TMP_DIR}/bin-restore"
 touch "${TMP_DIR}/dummy-rclone.conf"
@@ -124,12 +159,25 @@ esac
 EOF
 chmod +x "${TMP_DIR}/bin-restore/rclone"
 
+set +e
 minio_err="$(PATH="${TMP_DIR}/bin-restore:${PATH}" RCLONE_CONFIG="${TMP_DIR}/dummy-rclone.conf" RCLONE_REMOTE="offsite:bucket" \
-    bash "${ROOT_DIR}/scripts/restore-minio-drill.sh" 2>&1 || true)"
+    bash "${ROOT_DIR}/scripts/restore-minio-drill.sh" 2>&1)"
+minio_rc=$?
+offsite_err="$(PATH="${TMP_DIR}/bin-restore:${PATH}" RCLONE_CONFIG="${TMP_DIR}/dummy-rclone.conf" RCLONE_REMOTE="offsite:bucket" \
+    bash "${ROOT_DIR}/scripts/restore-from-offsite.sh" 2>&1)"
+offsite_rc=$?
+set -e
+
+if [[ $minio_rc -eq 0 ]]; then
+    echo "FAIL: expected restore-minio-drill.sh to exit non-zero when .sha256 is missing" >&2
+    exit 1
+fi
 echo "$minio_err" | grep -qi "sha256"
 
-offsite_err="$(PATH="${TMP_DIR}/bin-restore:${PATH}" RCLONE_CONFIG="${TMP_DIR}/dummy-rclone.conf" RCLONE_REMOTE="offsite:bucket" \
-    bash "${ROOT_DIR}/scripts/restore-from-offsite.sh" 2>&1 || true)"
+if [[ $offsite_rc -eq 0 ]]; then
+    echo "FAIL: expected restore-from-offsite.sh to exit non-zero when .sha256 is missing" >&2
+    exit 1
+fi
 echo "$offsite_err" | grep -qi "sha256"
 
 echo "==> [8/8] run-backup.sh enforces BACKUP_REQUIRE_ENCRYPTION=true for both DB and MinIO..."

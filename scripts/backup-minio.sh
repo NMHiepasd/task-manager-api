@@ -151,11 +151,14 @@ if [[ -z "$S3_SECRET_KEY" ]]; then
 fi
 
 mkdir -p "$BACKUP_DIR"
-STAGING_PARENT="$(dirname "$BACKUP_DIR")"
-if [[ -w "$STAGING_PARENT" ]]; then
+ABS_BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
+STAGING_PARENT="$(dirname "$ABS_BACKUP_DIR")"
+FALLBACK_STAGING_ROOT="${TMPDIR:-/tmp}"
+if [[ "$STAGING_PARENT" != "$ABS_BACKUP_DIR" && -w "$STAGING_PARENT" ]]; then
     STAGING_DIR="$(mktemp -d "${STAGING_PARENT}/.staging.${SNAPSHOT_NAME}.XXXXXX")"
 else
-    STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/staging.${SNAPSHOT_NAME}.XXXXXX")"
+    echo "Warning: staging parent '${STAGING_PARENT}' is not writable; falling back to '${FALLBACK_STAGING_ROOT}' (cross-filesystem mv may not be atomic)" >&2
+    STAGING_DIR="$(mktemp -d "${FALLBACK_STAGING_ROOT}/staging.${SNAPSHOT_NAME}.XXXXXX")"
 fi
 TEMP_DIR="${STAGING_DIR}/mirror"
 mkdir -p "$TEMP_DIR"
@@ -212,8 +215,14 @@ if [[ -n "$BACKUP_AGE_RECIPIENT" ]]; then
 fi
 
 compute_sha256 "$STAGING_DIR" "$FINAL_BASENAME" "$STAGING_CHECKSUM_FILE"
-mv "$STAGING_FINAL_FILE" "$FINAL_FILE"
-mv "$STAGING_CHECKSUM_FILE" "$CHECKSUM_FILE"
+if ! mv "$STAGING_FINAL_FILE" "$FINAL_FILE"; then
+    rm -f "$FINAL_FILE"
+    exit 1
+fi
+if ! mv "$STAGING_CHECKSUM_FILE" "$CHECKSUM_FILE"; then
+    rm -f "$FINAL_FILE" "$CHECKSUM_FILE"
+    exit 1
+fi
 
 ARCHIVE_SIZE="$(du -sh "$FINAL_FILE" | cut -f1)"
 echo "==> MinIO backup completed successfully!"
@@ -239,6 +248,9 @@ done < <(find "$BACKUP_DIR" -maxdepth 1 -type d -name "${S3_BUCKET_NAME}_backup_
 # Clean up orphaned staging directories older than 24h (e.g., after OOM/SIGKILL bypassing trap)
 if [[ -n "${STAGING_PARENT:-}" && -d "$STAGING_PARENT" ]]; then
     find "$STAGING_PARENT" -maxdepth 1 -type d -name ".staging.${S3_BUCKET_NAME}_backup_*" -mtime +0 -exec rm -rf {} + 2>/dev/null || true
+fi
+if [[ -n "${FALLBACK_STAGING_ROOT:-}" && -d "$FALLBACK_STAGING_ROOT" ]]; then
+    find "$FALLBACK_STAGING_ROOT" -maxdepth 1 -type d -name "staging.${S3_BUCKET_NAME}_backup_*" -mtime +0 -exec rm -rf {} + 2>/dev/null || true
 fi
 
 if (( pruned > 0 )); then
