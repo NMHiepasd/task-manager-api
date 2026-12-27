@@ -254,13 +254,12 @@ BACKUP_AGE_IDENTITY_FILE=/path/to/backup-age-key.txt \
 ./scripts/restore-from-offsite.sh
 ```
 
-### Provisioning `backup_ro` on an Existing Database
+### Provisioning `taskmgr_app` and `backup_ro` on an Existing Database
 
-Fresh PostgreSQL volumes provision `backup_ro` automatically via `deploy/postgres/init-backup-role.sh` (mounted at `/docker-entrypoint-initdb.d/01-backup-role.sh`). On an **existing** database volume, run the script once after setting `BACKUP_DB_PASSWORD`:
+Fresh PostgreSQL volumes provision `taskmgr_app` and `backup_ro` automatically via `deploy/postgres/init-roles.sh` (mounted at `/docker-entrypoint-initdb.d/01-init-roles.sh`). On an **existing** database volume, run `make db-roles` (or pipe `deploy/postgres/init-roles.sh` directly) after setting `APP_DB_PASSWORD` and `BACKUP_DB_PASSWORD`:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec -T -e BACKUP_DB_PASSWORD="<strong-password>" db \
-  bash -s < deploy/postgres/init-backup-role.sh
+docker compose -f docker-compose.prod.yml exec db bash /docker-entrypoint-initdb.d/01-init-roles.sh
 ```
 
 ---
@@ -270,7 +269,7 @@ docker compose -f docker-compose.prod.yml exec -T -e BACKUP_DB_PASSWORD="<strong
 Follow this exact sequence when rebuilding the single-node production stack on a brand-new server:
 
 1. **Stage secrets and encryption key (do not commit):**
-   - Clone the repository and create `.env` from `.env.example` with production secrets (`DB_PASSWORD`, `BACKUP_DB_PASSWORD`, `BACKUP_AGE_RECIPIENT`, `JWT_SECRET`, `REDIS_PASSWORD`, `CACHE_REDIS_PASSWORD`, `S3_SECRET_KEY`, `WEBHOOK_ENCRYPTION_KEYS`, `RCLONE_REMOTE`).
+   - Clone the repository and create `.env` from `.env.example` with production secrets (`DB_PASSWORD`, `APP_DB_PASSWORD`, `BACKUP_DB_PASSWORD`, `BACKUP_AGE_RECIPIENT`, `JWT_SECRET`, `REDIS_PASSWORD`, `CACHE_REDIS_PASSWORD`, `S3_SECRET_KEY`, `WEBHOOK_ENCRYPTION_KEYS`, `RCLONE_REMOTE`).
    - Create `deploy/offsite-sync/secrets/rclone.conf` (from `rclone.conf.example`) and `deploy/alertmanager/secrets/slack_webhook_url`. `docker-compose.prod.yml` mounts `rclone.conf` with `bind.create_host_path: false` and `offsite-sync/entrypoint.sh` exits immediately with a clear error if `rclone.conf` is missing, empty, or accidentally created as a directory.
    - Metrics volumes are isolated: `backup` writes to `backup_metrics_prod` (`/var/lib/backup-metrics`, served on `:9105/metrics`), while `offsite-sync` writes to `offsite_metrics_prod` (`/var/lib/offsite-metrics`, mounted `:ro` into `backup` at `/var/lib/offsite-metrics` and served on `:9106/metrics` for Prometheus scraping).
    - Copy your offline `age` private key (`backup-age-key.txt`, mode `0600`) to a temporary operator path (e.g. `/root/backup-age-key.txt`). Delete it from the host after recovery completes.
@@ -292,9 +291,11 @@ Follow this exact sequence when rebuilding the single-node production stack on a
    docker compose -f docker-compose.prod.yml exec -T db pg_restore \
      -U "${DB_USER:-postgres}" -d "${DB_NAME:-task_manager}" \
      --clean --if-exists --no-owner --no-privileges --exit-on-error < /tmp/dr-restore/restore.dump
-   # Ensure backup_ro password matches .env:
-   docker compose -f docker-compose.prod.yml exec -T -e BACKUP_DB_PASSWORD="$BACKUP_DB_PASSWORD" db \
-     bash -s < deploy/postgres/init-backup-role.sh
+   # Ensure taskmgr_app and backup_ro passwords match .env:
+   docker compose -f docker-compose.prod.yml exec -T \
+     -e APP_DB_PASSWORD="$APP_DB_PASSWORD" \
+     -e BACKUP_DB_PASSWORD="$BACKUP_DB_PASSWORD" db \
+     bash -s < deploy/postgres/init-roles.sh
    ```
 
 4. **Start MinIO and restore attachments:**

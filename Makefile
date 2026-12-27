@@ -1,10 +1,12 @@
-.PHONY: help run build test test-race test-integration test-fuzz test-migrations bench load-test schemathesis cover lint swagger migrate-up migrate-down sqlc docker-up docker-down
+.PHONY: help run build test test-race test-integration test-fuzz test-migrations bench load-test schemathesis cover lint swagger migrate-up migrate-down db-roles sqlc docker-up docker-down
 
 # Default target
 .DEFAULT_GOAL := help
 
 # Database configuration variables
-DB_URL ?= postgres://postgres:postgres@localhost:5432/task_manager?sslmode=disable
+DB_URL ?= postgres://taskmgr_app:taskmgr_app_dev@localhost:5432/task_manager?sslmode=disable
+MIGRATE_DB_URL ?= postgres://postgres:postgres@localhost:5432/task_manager?sslmode=disable
+DB_CONTAINER ?= task_manager_db
 
 help: ## Show this help message
 	@echo "Usage: make [target]"
@@ -22,6 +24,7 @@ help: ## Show this help message
 	@echo "  swagger           Generate Swagger OpenAPI documentation"
 	@echo "  migrate-up        Apply all pending database migrations"
 	@echo "  migrate-down      Rollback the most recent database migration"
+	@echo "  db-roles          Provision/update taskmgr_app and backup_ro DB roles idempotently"
 	@echo "  sqlc              Generate type-safe Go database code from SQL queries"
 	@echo "  docker-up         Start Docker containers (PostgreSQL, Adminer)"
 	@echo "  docker-down       Stop and remove Docker containers"
@@ -67,17 +70,20 @@ swagger: ## Generate Swagger API documentation
 migrate-up: ## Run database migrations up
 	@for file in $$(ls -1 migrations/*.up.sql | sort); do \
 		echo "Applying $$file..."; \
-		docker exec -i task_manager_db psql -U postgres -d task_manager -v ON_ERROR_STOP=1 < $$file; \
+		docker exec -i $(DB_CONTAINER) psql -U $${DB_USER:-postgres} -d $${DB_NAME:-task_manager} -v ON_ERROR_STOP=1 < $$file; \
 	done
 
 migrate-down: ## Rollback migrations
 	@for file in $$(ls -1 migrations/*.down.sql | sort -r); do \
 		echo "Rolling back $$file..."; \
-		docker exec -i task_manager_db psql -U postgres -d task_manager -v ON_ERROR_STOP=1 < $$file; \
+		docker exec -i $(DB_CONTAINER) psql -U $${DB_USER:-postgres} -d $${DB_NAME:-task_manager} -v ON_ERROR_STOP=1 < $$file; \
 	done
 
+db-roles: ## Provision/update taskmgr_app and backup_ro DB roles idempotently
+	docker exec $(DB_CONTAINER) bash /docker-entrypoint-initdb.d/01-init-roles.sh
+
 test-migrations: ## Test schema migrations up, down, and up again
-	bash scripts/test-migrations.sh
+	bash scripts/test-migrations.sh "$(MIGRATE_DB_URL)"
 
 sqlc: ## Generate type-safe Go code with sqlc
 	MSYS_NO_PATHCONV=1 docker run --rm -v "${PWD}:/src" -w //src sqlc/sqlc:latest generate

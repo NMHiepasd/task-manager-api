@@ -7,10 +7,15 @@ services:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
       POSTGRES_DB: ${DB_NAME:-task_manager}
+      APP_DB_USER: ${APP_DB_USER:-taskmgr_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-taskmgr_app_dev}
+      BACKUP_DB_USER: ${BACKUP_DB_USER:-backup_ro}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:-}
     ports:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-task_manager}"]
       interval: 5s
@@ -51,7 +56,7 @@ services:
       GIN_MODE: ${GIN_MODE:-debug}
       LOG_LEVEL: info
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-key-32-bytes-minimum!!}
-      DB_URL: postgres://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-task_manager}?sslmode=disable
+      DB_URL: postgres://${APP_DB_USER:-taskmgr_app}:${APP_DB_PASSWORD:-taskmgr_app_dev}@db:5432/${DB_NAME:-task_manager}?sslmode=disable
       DB_MAX_CONNS: 25
       DB_MIN_CONNS: 5
       DB_MAX_CONN_LIFETIME: 1h

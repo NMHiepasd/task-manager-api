@@ -38,7 +38,10 @@ cp .env.example .env
 
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
-| `DB_URL` | `postgres://postgres:postgres@localhost:5432/task_manager?sslmode=disable` | PostgreSQL connection string |
+| `APP_DB_USER` | `taskmgr_app` | Least-privilege non-superuser PostgreSQL runtime role for `api`/`worker` (ADR-0029) |
+| `APP_DB_PASSWORD` | `taskmgr_app_dev` *(required in prod)* | Password for `taskmgr_app` (provisioned by `deploy/postgres/init-roles.sh` / `make db-roles`) |
+| `DB_URL` | `postgres://taskmgr_app:taskmgr_app_dev@localhost:5432/task_manager?sslmode=disable` | Runtime PostgreSQL connection string for `api`/`worker` (least-privilege role) |
+| `MIGRATE_DB_URL` | `postgres://postgres:postgres@localhost:5432/task_manager?sslmode=disable` | Schema owner / migration PostgreSQL connection string (used by `migrate` and `Makefile`) |
 | `DB_MAX_CONNS` | `25` | Maximum active DB connections |
 | `DB_MIN_CONNS` | `5` | Minimum idle DB connections |
 | `DB_MAX_CONN_LIFETIME` | `1h` | Maximum connection reuse duration |

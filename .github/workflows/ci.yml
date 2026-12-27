@@ -113,6 +113,7 @@ jobs:
       - name: Validate docker-compose.prod.yml with sample env
         env:
           DB_PASSWORD: x
+          APP_DB_PASSWORD: x
           BACKUP_DB_PASSWORD: x
           JWT_SECRET: x
           REDIS_PASSWORD: x
