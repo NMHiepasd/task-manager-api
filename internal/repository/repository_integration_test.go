@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"testing"
 	"time"
 
@@ -19,91 +18,33 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 
 	"task-manager-api/internal/repository"
+	"task-manager-api/internal/testutil"
 )
 
 var (
 	testStore repository.Store
 	testPool  *pgxpool.Pool
+	ownerPool *pgxpool.Pool
 )
 
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 
-	pgContainer, err := postgres.Run(ctx,
-		"postgres:16-alpine",
-		postgres.WithDatabase("test_task_manager"),
-		postgres.WithUsername("postgres"),
-		postgres.WithPassword("postgres"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").
-				WithOccurrence(2).
-				WithStartupTimeout(60*time.Second),
-		),
-	)
+	testDB, err := testutil.StartPostgres(ctx, "test_task_manager", filepath.Join("..", "..", "migrations"))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to start testcontainer: %v\n", err)
+		fmt.Fprintf(os.Stderr, "failed to start test postgres: %v\n", err)
 		os.Exit(1)
 	}
 
-	connStr, err := pgContainer.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to get connection string: %v\n", err)
-		_ = pgContainer.Terminate(ctx)
-		os.Exit(1)
-	}
-
-	config, err := pgxpool.ParseConfig(connStr)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to parse pool config: %v\n", err)
-		_ = pgContainer.Terminate(ctx)
-		os.Exit(1)
-	}
-
-	testPool, err = pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to connect pool: %v\n", err)
-		_ = pgContainer.Terminate(ctx)
-		os.Exit(1)
-	}
-
-	// Apply schema migrations automatically
-	migrationFiles, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
-	if err != nil || len(migrationFiles) == 0 {
-		fmt.Fprintf(os.Stderr, "failed to find migrations: %v\n", err)
-		_ = pgContainer.Terminate(ctx)
-		os.Exit(1)
-	}
-	sort.Strings(migrationFiles)
-
-	for _, file := range migrationFiles {
-		sqlBytes, err := os.ReadFile(file)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to read migration file %s: %v\n", file, err)
-			testPool.Close()
-			_ = pgContainer.Terminate(ctx)
-			os.Exit(1)
-		}
-
-		if _, err := testPool.Exec(ctx, string(sqlBytes)); err != nil {
-			fmt.Fprintf(os.Stderr, "failed to execute migration %s: %v\n", file, err)
-			testPool.Close()
-			_ = pgContainer.Terminate(ctx)
-			os.Exit(1)
-		}
-	}
-
+	ownerPool = testDB.OwnerPool
+	testPool = testDB.AppPool
 	testStore = repository.NewStore(testPool)
 
 	code := m.Run()
 
-	testPool.Close()
-	_ = pgContainer.Terminate(ctx)
-
+	testDB.Close()
 	os.Exit(code)
 }
 
