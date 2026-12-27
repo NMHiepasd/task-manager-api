@@ -5,22 +5,17 @@ package main
 import (
 	"bytes"
 	"context"
-	"os"
 	"path/filepath"
-	"sort"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 
 	"task-manager-api/internal/repository"
+	"task-manager-api/internal/testutil"
 	"task-manager-api/pkg/crypto"
 )
 
@@ -28,42 +23,11 @@ func setupMigrationTestDB(t *testing.T) (*pgxpool.Pool, repository.Store) {
 	t.Helper()
 	ctx := context.Background()
 
-	pgContainer, err := postgres.Run(ctx,
-		"postgres:16-alpine",
-		postgres.WithDatabase("test_encrypt_secrets"),
-		postgres.WithUsername("postgres"),
-		postgres.WithPassword("postgres"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").
-				WithOccurrence(2).
-				WithStartupTimeout(60*time.Second),
-		),
-	)
+	testDB, err := testutil.StartPostgres(ctx, "test_encrypt_secrets", filepath.Join("..", "..", "migrations"))
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		_ = pgContainer.Terminate(context.Background())
-	})
+	t.Cleanup(testDB.Close)
 
-	connStr, err := pgContainer.ConnectionString(ctx, "sslmode=disable")
-	require.NoError(t, err)
-
-	pool, err := pgxpool.New(ctx, connStr)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
-
-	migrationFiles, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
-	require.NoError(t, err)
-	require.NotEmpty(t, migrationFiles)
-	sort.Strings(migrationFiles)
-
-	for _, mf := range migrationFiles {
-		sqlBytes, readErr := os.ReadFile(mf)
-		require.NoError(t, readErr, "failed to read migration %s", mf)
-		_, execErr := pool.Exec(ctx, string(sqlBytes))
-		require.NoError(t, execErr, "failed to execute migration %s", mf)
-	}
-
-	return pool, repository.NewStore(pool)
+	return testDB.AppPool, repository.NewStore(testDB.AppPool)
 }
 
 func TestIntegration_EncryptWebhookSecrets_MixedDataAndIdempotency(t *testing.T) {
