@@ -43,7 +43,6 @@ type Querier interface {
 	DeactivateUserWebhooks(ctx context.Context, userID uuid.UUID) error
 	DeleteExpiredRefreshTokens(ctx context.Context) error
 	DeleteIdempotencyKey(ctx context.Context, arg DeleteIdempotencyKeyParams) error
-	DeleteOldAuditLogs(ctx context.Context, arg DeleteOldAuditLogsParams) (int64, error)
 	DeleteOldIdempotencyKeys(ctx context.Context, createdAt pgtype.Timestamptz) error
 	DeleteOldProcessedOutboxEvents(ctx context.Context, processedAt pgtype.Timestamptz) (int64, error)
 	DeleteOldWebhookDeliveries(ctx context.Context, arg DeleteOldWebhookDeliveriesParams) (int64, error)
@@ -111,6 +110,7 @@ type Querier interface {
 	MarkOutboxEventPublished(ctx context.Context, id uuid.UUID) error
 	MarkOutboxEventsPublished(ctx context.Context, dollar_1 []uuid.UUID) error
 	MarkPendingObjectDeletionFailed(ctx context.Context, arg MarkPendingObjectDeletionFailedParams) error
+	PurgeExpiredAuditLogs(ctx context.Context, arg PurgeExpiredAuditLogsParams) (int64, error)
 	// soft-delete-ignored(projects): retention job intentionally hard-purges expired soft-deleted projects
 	PurgeExpiredSoftDeletedProjects(ctx context.Context, arg PurgeExpiredSoftDeletedProjectsParams) (int64, error)
 	// soft-delete-ignored(tasks): retention job intentionally hard-purges expired soft-deleted tasks

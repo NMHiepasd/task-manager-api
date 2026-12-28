@@ -17,10 +17,5 @@ WHERE (sqlc.narg('action')::varchar IS NULL OR action = sqlc.narg('action'))
 ORDER BY created_at DESC, id DESC
 LIMIT $1;
 
--- name: DeleteOldAuditLogs :execrows
-DELETE FROM audit_logs
-WHERE id IN (
-    SELECT a.id FROM audit_logs a
-    WHERE a.created_at < @created_at
-    LIMIT @batch_limit
-);
+-- name: PurgeExpiredAuditLogs :one
+SELECT public.purge_expired_audit_logs(@retention_interval::interval, @batch_limit::int);

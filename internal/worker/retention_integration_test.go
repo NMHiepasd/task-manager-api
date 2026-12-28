@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
@@ -311,11 +312,11 @@ func TestIntegration_ProcessCleanupRetentionData_BatchedPurgeAndEnvWindows(t *te
 	_, err = pool.Exec(ctx, `UPDATE projects SET deleted_at = NOW() - INTERVAL '2 days' WHERE id = $1`, recentProj.ID)
 	require.NoError(t, err)
 
-	// Seed 5 expired audit logs (>15d) and 1 recent audit log.
+	// Seed 5 expired audit logs (>90d ADR-0030 floor) and 1 recent audit log.
 	for i := 0; i < 5; i++ {
 		_, err = pool.Exec(ctx, `
 			INSERT INTO audit_logs (actor_id, action, target_id, metadata, created_at)
-			VALUES ($1, 'user.login', $1, '{}'::jsonb, NOW() - INTERVAL '20 days')`, user.ID)
+			VALUES ($1, 'user.login', $1, '{}'::jsonb, NOW() - INTERVAL '95 days')`, user.ID)
 		require.NoError(t, err)
 	}
 	_, err = pool.Exec(ctx, `
@@ -328,7 +329,7 @@ func TestIntegration_ProcessCleanupRetentionData_BatchedPurgeAndEnvWindows(t *te
 	cfg := &config.Config{
 		RetentionWebhookDeliveriesDays: 10,
 		RetentionSoftDeleteDays:        10,
-		RetentionAuditLogsDays:         15,
+		RetentionAuditLogsDays:         90,
 		RetentionBatchSize:             2, // smaller than 5 and 3 -> forces multi-batch loops
 	}
 	processor := worker.NewRedisTaskProcessor(
@@ -363,4 +364,79 @@ func TestIntegration_ProcessCleanupRetentionData_BatchedPurgeAndEnvWindows(t *te
 	assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("tasks")))
 	assert.Equal(t, float64(3), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("projects")))
 	assert.Equal(t, float64(5), testutil.ToFloat64(appMetrics.RetentionPurgedRowsTotal.WithLabelValues("audit_logs")))
+}
+
+func TestIntegration_AuditLogs_AppendOnlyAndPurgeFloor(t *testing.T) {
+	ctx := context.Background()
+	store, pool := setupRelayIntegrationDB(t)
+
+	// Confirm pool is connected as least-privilege taskmgr_app.
+	var currentUser string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT current_user").Scan(&currentUser))
+	require.Equal(t, "taskmgr_app", currentUser)
+
+	user, err := store.CreateUser(ctx, repository.CreateUserParams{
+		Email:        fmt.Sprintf("audit-append-%s@example.com", uuid.NewString()),
+		PasswordHash: "hashed",
+		FullName:     "Audit Append-Only User",
+		Role:         "admin",
+	})
+	require.NoError(t, err)
+
+	// 1. INSERT and SELECT succeed for taskmgr_app.
+	created, err := store.CreateAuditLog(ctx, repository.CreateAuditLogParams{
+		ActorID:  user.ID,
+		Action:   "user.role_updated",
+		TargetID: user.ID,
+		Metadata: []byte(`{"test":true}`),
+	})
+	require.NoError(t, err)
+
+	var foundID uuid.UUID
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM public.audit_logs WHERE id = $1`, created.ID).Scan(&foundID))
+	assert.Equal(t, created.ID, foundID)
+
+	// 2. Direct UPDATE and DELETE on public.audit_logs are rejected with SQLSTATE 42501.
+	for _, tc := range []struct {
+		name string
+		sql  string
+	}{
+		{
+			name: "direct UPDATE rejected",
+			sql:  `UPDATE public.audit_logs SET action = 'tampered' WHERE id = $1`,
+		},
+		{
+			name: "direct DELETE rejected",
+			sql:  `DELETE FROM public.audit_logs WHERE id = $1`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, execErr := pool.Exec(ctx, tc.sql, created.ID)
+			require.Error(t, execErr)
+			var pgErr *pgconn.PgError
+			require.True(t, errors.As(execErr, &pgErr), "expected *pgconn.PgError, got %T (%v)", execErr, execErr)
+			assert.Equal(t, "42501", pgErr.Code)
+		})
+	}
+
+	// 3. Seed rows at 100 days old (>90d floor) and 30 days old (<90d floor),
+	// then call purge_expired_audit_logs with a 1-day interval: only >90d rows may be deleted.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO public.audit_logs (actor_id, action, target_id, metadata, created_at)
+		VALUES
+			($1, 'old.event.1', $1, '{}'::jsonb, NOW() - INTERVAL '100 days'),
+			($1, 'old.event.2', $1, '{}'::jsonb, NOW() - INTERVAL '95 days'),
+			($1, 'mid.event',   $1, '{}'::jsonb, NOW() - INTERVAL '30 days')`, user.ID)
+	require.NoError(t, err)
+
+	deleted, err := store.PurgeExpiredAuditLogs(ctx, repository.PurgeExpiredAuditLogsParams{
+		RetentionInterval: pgtype.Interval{Days: 1, Valid: true},
+		BatchLimit:        100,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), deleted, "90-day floor must only delete rows older than 90 days")
+
+	var remaining int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM public.audit_logs`).Scan(&remaining))
+	assert.Equal(t, 2, remaining, "both recent (now) and 30-day-old rows must remain intact")
 }
