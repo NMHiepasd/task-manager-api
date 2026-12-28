@@ -11,6 +11,7 @@ import (
 	"task-manager-api/internal/domain"
 	"task-manager-api/internal/repository"
 	"task-manager-api/pkg/pagination"
+	"task-manager-api/pkg/tracer"
 	"time"
 
 	"github.com/google/uuid"
@@ -218,6 +219,7 @@ func (s *taskService) CreateTask(ctx context.Context, userID uuid.UUID, input Cr
 			ActorID:       userID,
 			ProjectID:     pID,
 			Payload:       payloadBytes,
+			Traceparent:   outboxTraceparent(ctx),
 		})
 		if err != nil {
 			return fmt.Errorf("failed to insert outbox event: %w", err)
@@ -739,6 +741,7 @@ func (s *taskService) UpdateTask(ctx context.Context, userID uuid.UUID, taskID u
 			ActorID:       userID,
 			ProjectID:     updated.ProjectID,
 			Payload:       payloadBytes,
+			Traceparent:   outboxTraceparent(ctx),
 		})
 		if err != nil {
 			return fmt.Errorf("failed to insert outbox event: %w", err)
@@ -803,6 +806,7 @@ func (s *taskService) DeleteTask(ctx context.Context, userID uuid.UUID, taskID u
 			ActorID:       userID,
 			ProjectID:     existing.ProjectID,
 			Payload:       payloadBytes,
+			Traceparent:   outboxTraceparent(ctx),
 		})
 		if err != nil {
 			return fmt.Errorf("failed to insert outbox event: %w", err)
@@ -908,4 +912,9 @@ func (s *taskService) mapTask(t repository.Task, tags []repository.Tag) *TaskRes
 		CreatedAt:   t.CreatedAt.Time,
 		UpdatedAt:   t.UpdatedAt.Time,
 	}
+}
+
+func outboxTraceparent(ctx context.Context) pgtype.Text {
+	tp := tracer.InjectTraceparent(ctx)
+	return pgtype.Text{String: tp, Valid: tp != ""}
 }

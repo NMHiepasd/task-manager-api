@@ -6,8 +6,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"task-manager-api/internal/repository"
+	"task-manager-api/pkg/tracer"
 	"testing"
 	"time"
 
@@ -16,6 +19,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 type mockOutboxStore struct {
@@ -642,4 +648,105 @@ func TestOutboxRelay_MetricsUpdatedOnPoll(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 0, sink.calls)
 	})
+}
+
+func TestOutboxToWebhook_PropagatesTraceparentEndToEnd(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	defer func() {
+		otel.SetTracerProvider(prev)
+		_ = tp.Shutdown(context.Background())
+	}()
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	// 1. Simulate originating HTTP request span and inject traceparent into outbox row.
+	rootCtx, rootSpan := tp.Tracer("http").Start(context.Background(), "POST /api/v1/tasks")
+	rootSC := rootSpan.SpanContext()
+	rootTraceparent := tracer.InjectTraceparent(rootCtx)
+	rootSpan.End()
+	require.NotEmpty(t, rootTraceparent)
+
+	eventID := uuid.New()
+	webhookID := uuid.New()
+	var receivedBody map[string]any
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&receivedBody)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+
+	// 2. Run OutboxRelay.ProcessBatch with traceparent from outbox_events.
+	outboxStore := &mockOutboxStore{
+		claimEventsFn: func(_ context.Context, _ repository.ClaimOutboxEventsParams) ([]repository.ClaimOutboxEventsRow, error) {
+			return []repository.ClaimOutboxEventsRow{
+				{
+					ID:          eventID,
+					EventType:   "task.created",
+					Payload:     []byte(`{"title":"Traced"}`),
+					CreatedAt:   pgtype.Timestamptz{Time: time.Now(), Valid: true},
+					Traceparent: pgtype.Text{String: rootTraceparent, Valid: true},
+				},
+			}, nil
+		},
+		listActiveWebhooksFn: func(_ context.Context, _ repository.ListActiveWebhooksForEventParams) ([]repository.Webhook, error) {
+			return []repository.Webhook{
+				{ID: webhookID, Url: ts.URL, IsActive: true},
+			}, nil
+		},
+	}
+	dist := &mockTaskDistributor{}
+	relay := NewOutboxRelay(outboxStore, dist, log)
+
+	processed, err := relay.ProcessBatch(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 1, processed)
+	require.Len(t, dist.enqueuedWebhooks, 1)
+
+	enqueued := dist.enqueuedWebhooks[0]
+	assert.NotEmpty(t, enqueued.Traceparent, "Asynq payload must carry propagated traceparent")
+	assert.Contains(t, enqueued.Traceparent, rootSC.TraceID().String())
+
+	// 3. Run ProcessSendWebhook with the enqueued Asynq task.
+	task, err := NewSendWebhookTask(enqueued)
+	require.NoError(t, err)
+
+	workerStore := &mockWorkerStore{
+		getWebhookByIDFn: func(_ context.Context, id uuid.UUID) (repository.Webhook, error) {
+			return repository.Webhook{ID: id, Url: ts.URL, Secret: "whsec-test", IsActive: true}, nil
+		},
+	}
+	processor := &RedisTaskProcessor{
+		store:                       workerStore,
+		log:                         log,
+		httpClient:                  ts.Client(),
+		webhookAllowLegacyPlaintext: true,
+	}
+	require.NoError(t, processor.ProcessSendWebhook(context.Background(), task))
+
+	// Subscriber payload envelope must NOT contain traceparent (format unchanged).
+	_, hasTraceparent := receivedBody["traceparent"]
+	assert.False(t, hasTraceparent, "external webhook payload must remain unchanged")
+
+	// 4. Verify unbroken span tree: root -> outbox.dispatch -> webhook.deliver.
+	spans := exporter.GetSpans()
+	var dispatchSpan, deliverSpan *tracetest.SpanStub
+	for i := range spans {
+		switch spans[i].Name {
+		case "outbox.dispatch":
+			dispatchSpan = &spans[i]
+		case "webhook.deliver":
+			deliverSpan = &spans[i]
+		}
+	}
+	require.NotNil(t, dispatchSpan, "expected outbox.dispatch span")
+	require.NotNil(t, deliverSpan, "expected webhook.deliver span")
+
+	assert.Equal(t, rootSC.TraceID(), dispatchSpan.SpanContext.TraceID())
+	assert.Equal(t, rootSC.SpanID(), dispatchSpan.Parent.SpanID())
+
+	assert.Equal(t, rootSC.TraceID(), deliverSpan.SpanContext.TraceID())
+	assert.Equal(t, dispatchSpan.SpanContext.SpanID(), deliverSpan.Parent.SpanID())
 }

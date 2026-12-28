@@ -43,6 +43,7 @@ type OutboxEvent struct {
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	ProcessedAt   pgtype.Timestamptz `json:"processed_at"`
 	LockedAt      pgtype.Timestamptz `json:"locked_at"`
+	Traceparent   pgtype.Text        `json:"traceparent"`
 }
 
 type PendingObjectDeletion struct {

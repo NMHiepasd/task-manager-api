@@ -11,6 +11,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 type mockTaskQuerier struct {
@@ -1255,4 +1258,49 @@ func TestTaskService_OutboxIntegration(t *testing.T) {
 		assert.Equal(t, 1, store.rolledBack)
 		assert.Equal(t, 0, store.committed)
 	})
+}
+
+func TestTaskService_CreateTask_InjectsOutboxTraceparent(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	defer func() {
+		otel.SetTracerProvider(prev)
+		_ = tp.Shutdown(context.Background())
+	}()
+
+	userID := uuid.New()
+	var captured repository.CreateOutboxEventParams
+	mock := &mockTaskQuerier{
+		createTaskFn: func(_ context.Context, arg repository.CreateTaskParams) (repository.Task, error) {
+			return repository.Task{
+				ID:        uuid.New(),
+				CreatorID: arg.CreatorID,
+				Title:     arg.Title,
+				Status:    arg.Status,
+				Priority:  arg.Priority,
+			}, nil
+		},
+	}
+	mock.createOutboxEventFn = func(_ context.Context, arg repository.CreateOutboxEventParams) (repository.OutboxEvent, error) {
+		captured = arg
+		return repository.OutboxEvent{ID: uuid.New(), Traceparent: arg.Traceparent}, nil
+	}
+
+	svc := NewTaskService(newFakeStore(mock))
+
+	// With active span: traceparent is injected with matching trace_id.
+	spanCtx, span := tp.Tracer("test").Start(context.Background(), "POST /api/v1/tasks")
+	traceID := span.SpanContext().TraceID().String()
+	_, err := svc.CreateTask(spanCtx, userID, CreateTaskInput{Title: "Traced task"})
+	span.End()
+	require.NoError(t, err)
+	assert.True(t, captured.Traceparent.Valid, "active span should inject traceparent into outbox event")
+	assert.Contains(t, captured.Traceparent.String, traceID)
+
+	// Without active span: traceparent stays NULL.
+	_, err = svc.CreateTask(context.Background(), userID, CreateTaskInput{Title: "Untraced task"})
+	require.NoError(t, err)
+	assert.False(t, captured.Traceparent.Valid, "missing span should leave traceparent NULL")
 }

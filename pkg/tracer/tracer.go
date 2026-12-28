@@ -106,3 +106,27 @@ func exporterOptions(endpoint string) ([]otlptracehttp.Option, error) {
 		otlptracehttp.WithInsecure(),
 	}, nil
 }
+
+var w3cTracePropagator = propagation.TraceContext{}
+
+// InjectTraceparent serializes the active span context from ctx into a W3C traceparent string.
+// Returns an empty string when no valid span context is present (e.g. noop tracer).
+func InjectTraceparent(ctx context.Context) string {
+	if !trace.SpanContextFromContext(ctx).IsValid() {
+		return ""
+	}
+	carrier := propagation.MapCarrier{}
+	w3cTracePropagator.Inject(ctx, carrier)
+	return carrier.Get("traceparent")
+}
+
+// ExtractTraceparent extracts a W3C traceparent string into ctx using W3C TraceContext propagation.
+// Returns ctx unchanged when traceparent is empty.
+func ExtractTraceparent(ctx context.Context, traceparent string) context.Context {
+	tp := strings.TrimSpace(traceparent)
+	if tp == "" {
+		return ctx
+	}
+	carrier := propagation.MapCarrier{"traceparent": tp}
+	return w3cTracePropagator.Extract(ctx, carrier)
+}

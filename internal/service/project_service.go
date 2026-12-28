@@ -472,6 +472,7 @@ func (s *projectService) AddMember(ctx context.Context, currentUserID uuid.UUID,
 			ActorID:       currentUserID,
 			ProjectID:     pgtype.UUID{Bytes: projectID, Valid: true},
 			Payload:       payloadBytes,
+			Traceparent:   outboxTraceparent(ctx),
 		})
 		if err != nil {
 			return fmt.Errorf("failed to insert outbox event: %w", err)
