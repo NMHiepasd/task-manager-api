@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestInit_EmptyEndpointReturnsNoopTracer(t *testing.T) {
@@ -76,4 +77,43 @@ func TestInit_ExportsSpansToOTLPHTTPEndpoint(t *testing.T) {
 	require.NoError(t, cleanup(shutdownCtx))
 
 	assert.GreaterOrEqual(t, received.Load(), int32(1), "OTLP HTTP collector should receive exported trace batch")
+}
+
+func TestInjectAndExtractTraceparent(t *testing.T) {
+	ctx := context.Background()
+
+	// Empty / noop context produces empty traceparent and preserves context on extract.
+	_, cleanupNoop, err := Init(ctx, Config{ServiceName: "test", Environment: "test", SampleRatio: 1.0})
+	require.NoError(t, err)
+	defer func() { _ = cleanupNoop(ctx) }()
+
+	assert.Empty(t, InjectTraceparent(ctx))
+	assert.False(t, trace.SpanContextFromContext(ExtractTraceparent(ctx, "")).IsValid())
+
+	// Active SDK span round-trips trace_id and span_id via W3C traceparent.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	_, cleanupSDK, err := Init(ctx, Config{
+		ServiceName:  "task-manager-api",
+		Environment:  "test",
+		OTLPEndpoint: srv.URL,
+		SampleRatio:  1.0,
+	})
+	require.NoError(t, err)
+	defer func() { _ = cleanupSDK(ctx) }()
+
+	parentCtx, parentSpan := otel.Tracer("test").Start(ctx, "http-request")
+	parentSC := parentSpan.SpanContext()
+	tp := InjectTraceparent(parentCtx)
+	parentSpan.End()
+
+	require.NotEmpty(t, tp)
+	extractedCtx := ExtractTraceparent(context.Background(), tp)
+	extractedSC := trace.SpanContextFromContext(extractedCtx)
+	assert.True(t, extractedSC.IsValid())
+	assert.Equal(t, parentSC.TraceID(), extractedSC.TraceID())
+	assert.Equal(t, parentSC.SpanID(), extractedSC.SpanID())
 }

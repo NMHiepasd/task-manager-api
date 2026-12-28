@@ -35,7 +35,8 @@ RETURNING
     oe.payload,
     oe.status,
     oe.retry_count,
-    oe.created_at
+    oe.created_at,
+    oe.traceparent
 `
 
 type ClaimOutboxEventsParams struct {
@@ -54,6 +55,7 @@ type ClaimOutboxEventsRow struct {
 	Status        string             `json:"status"`
 	RetryCount    int32              `json:"retry_count"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	Traceparent   pgtype.Text        `json:"traceparent"`
 }
 
 func (q *Queries) ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsParams) ([]ClaimOutboxEventsRow, error) {
@@ -76,6 +78,7 @@ func (q *Queries) ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsPa
 			&i.Status,
 			&i.RetryCount,
 			&i.CreatedAt,
+			&i.Traceparent,
 		); err != nil {
 			return nil, err
 		}
@@ -118,11 +121,12 @@ INSERT INTO outbox_events (
     aggregate_id,
     actor_id,
     project_id,
-    payload
+    payload,
+    traceparent
 ) VALUES (
-    $1, $2, $3, $4, $5, $6
+    $1, $2, $3, $4, $5, $6, $7
 )
-RETURNING id, event_type, aggregate_type, aggregate_id, actor_id, project_id, payload, status, retry_count, last_error, created_at, processed_at, locked_at
+RETURNING id, event_type, aggregate_type, aggregate_id, actor_id, project_id, payload, status, retry_count, last_error, created_at, processed_at, locked_at, traceparent
 `
 
 type CreateOutboxEventParams struct {
@@ -132,6 +136,7 @@ type CreateOutboxEventParams struct {
 	ActorID       uuid.UUID   `json:"actor_id"`
 	ProjectID     pgtype.UUID `json:"project_id"`
 	Payload       []byte      `json:"payload"`
+	Traceparent   pgtype.Text `json:"traceparent"`
 }
 
 func (q *Queries) CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventParams) (OutboxEvent, error) {
@@ -142,6 +147,7 @@ func (q *Queries) CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventPa
 		arg.ActorID,
 		arg.ProjectID,
 		arg.Payload,
+		arg.Traceparent,
 	)
 	var i OutboxEvent
 	err := row.Scan(
@@ -158,6 +164,7 @@ func (q *Queries) CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventPa
 		&i.CreatedAt,
 		&i.ProcessedAt,
 		&i.LockedAt,
+		&i.Traceparent,
 	)
 	return i, err
 }
@@ -184,7 +191,8 @@ SELECT
     actor_id,
     project_id,
     payload,
-    retry_count
+    retry_count,
+    traceparent
 FROM outbox_events
 WHERE status = 'pending' AND retry_count < $1
 ORDER BY created_at ASC
@@ -206,6 +214,7 @@ type FetchPendingOutboxEventsRow struct {
 	ProjectID     pgtype.UUID `json:"project_id"`
 	Payload       []byte      `json:"payload"`
 	RetryCount    int32       `json:"retry_count"`
+	Traceparent   pgtype.Text `json:"traceparent"`
 }
 
 func (q *Queries) FetchPendingOutboxEvents(ctx context.Context, arg FetchPendingOutboxEventsParams) ([]FetchPendingOutboxEventsRow, error) {
@@ -226,6 +235,7 @@ func (q *Queries) FetchPendingOutboxEvents(ctx context.Context, arg FetchPending
 			&i.ProjectID,
 			&i.Payload,
 			&i.RetryCount,
+			&i.Traceparent,
 		); err != nil {
 			return nil, err
 		}
@@ -238,7 +248,7 @@ func (q *Queries) FetchPendingOutboxEvents(ctx context.Context, arg FetchPending
 }
 
 const getOutboxEventByID = `-- name: GetOutboxEventByID :one
-SELECT id, event_type, aggregate_type, aggregate_id, actor_id, project_id, payload, status, retry_count, last_error, created_at, processed_at, locked_at FROM outbox_events
+SELECT id, event_type, aggregate_type, aggregate_id, actor_id, project_id, payload, status, retry_count, last_error, created_at, processed_at, locked_at, traceparent FROM outbox_events
 WHERE id = $1
 `
 
@@ -259,6 +269,7 @@ func (q *Queries) GetOutboxEventByID(ctx context.Context, id uuid.UUID) (OutboxE
 		&i.CreatedAt,
 		&i.ProcessedAt,
 		&i.LockedAt,
+		&i.Traceparent,
 	)
 	return i, err
 }

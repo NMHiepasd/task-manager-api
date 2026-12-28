@@ -5,9 +5,10 @@ INSERT INTO outbox_events (
     aggregate_id,
     actor_id,
     project_id,
-    payload
+    payload,
+    traceparent
 ) VALUES (
-    $1, $2, $3, $4, $5, $6
+    $1, $2, $3, $4, $5, $6, $7
 )
 RETURNING *;
 
@@ -34,7 +35,8 @@ RETURNING
     oe.payload,
     oe.status,
     oe.retry_count,
-    oe.created_at;
+    oe.created_at,
+    oe.traceparent;
 
 -- name: ReclaimStaleOutboxEvents :execrows
 UPDATE outbox_events
@@ -53,7 +55,8 @@ SELECT
     actor_id,
     project_id,
     payload,
-    retry_count
+    retry_count,
+    traceparent
 FROM outbox_events
 WHERE status = 'pending' AND retry_count < $1
 ORDER BY created_at ASC

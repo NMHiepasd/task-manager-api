@@ -302,6 +302,7 @@ func (s *attachmentService) UploadAttachment(ctx context.Context, userID, taskID
 			ActorID:       userID,
 			ProjectID:     task.ProjectID,
 			Payload:       payloadBytes,
+			Traceparent:   outboxTraceparent(ctx),
 		})
 		if err != nil {
 			return fmt.Errorf("failed to insert outbox event: %w", err)

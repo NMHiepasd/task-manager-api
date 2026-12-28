@@ -67,7 +67,8 @@ func TestIntegration_Outbox_Lifecycle(t *testing.T) {
 	assert.False(t, event1.LastError.Valid)
 	assert.False(t, event1.ProcessedAt.Valid)
 
-	// 3. CreateOutboxEvent (Project scope)
+	// 3. CreateOutboxEvent (Project scope with W3C traceparent)
+	sampleTraceparent := "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 	event2, err := testStore.CreateOutboxEvent(ctx, repository.CreateOutboxEventParams{
 		EventType:     "task.updated",
 		AggregateType: "task",
@@ -75,10 +76,13 @@ func TestIntegration_Outbox_Lifecycle(t *testing.T) {
 		ActorID:       user.ID,
 		ProjectID:     pgtype.UUID{Bytes: project.ID, Valid: true},
 		Payload:       payloadData,
+		Traceparent:   pgtype.Text{String: sampleTraceparent, Valid: true},
 	})
 	require.NoError(t, err)
 	assert.True(t, event2.ProjectID.Valid)
 	assert.Equal(t, project.ID, uuid.UUID(event2.ProjectID.Bytes))
+	assert.True(t, event2.Traceparent.Valid)
+	assert.Equal(t, sampleTraceparent, event2.Traceparent.String)
 
 	// 4. ClaimOutboxEvents (transitions 'pending' -> 'processing')
 	claimed, err := testStore.ClaimOutboxEvents(ctx, repository.ClaimOutboxEventsParams{
@@ -94,11 +98,14 @@ func TestIntegration_Outbox_Lifecycle(t *testing.T) {
 			found1 = true
 			assert.Equal(t, "task.created", p.EventType)
 			assert.Equal(t, "processing", p.Status)
+			assert.False(t, p.Traceparent.Valid)
 		}
 		if p.ID == event2.ID {
 			found2 = true
 			assert.Equal(t, "task.updated", p.EventType)
 			assert.Equal(t, "processing", p.Status)
+			assert.True(t, p.Traceparent.Valid)
+			assert.Equal(t, sampleTraceparent, p.Traceparent.String)
 		}
 	}
 	assert.True(t, found1, "event1 should be claimed")

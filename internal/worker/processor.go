@@ -16,6 +16,7 @@ import (
 	"task-manager-api/pkg/crypto"
 	"task-manager-api/pkg/metrics"
 	"task-manager-api/pkg/storage"
+	"task-manager-api/pkg/tracer"
 	"task-manager-api/pkg/webhook"
 	"time"
 
@@ -23,6 +24,10 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // TaskProcessor provides an interface to execute and process asynchronous background jobs.
@@ -445,6 +450,19 @@ func (p *RedisTaskProcessor) ProcessSendWebhook(ctx context.Context, task *asynq
 		return fmt.Errorf("invalid send webhook payload: %w", asynq.SkipRetry)
 	}
 
+	ctx = tracer.ExtractTraceparent(ctx, payload.Traceparent)
+	ctx, span := otel.Tracer("webhook-worker").Start(
+		ctx,
+		"webhook.deliver",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(
+			attribute.String("webhook.id", payload.WebhookID.String()),
+			attribute.String("webhook.event_type", payload.EventType),
+			attribute.String("webhook.delivery_id", payload.DeliveryID.String()),
+		),
+	)
+	defer span.End()
+
 	wh, err := p.store.GetWebhookByID(ctx, payload.WebhookID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -507,6 +525,8 @@ func (p *RedisTaskProcessor) ProcessSendWebhook(ctx context.Context, task *asynq
 	durationMs := int32(time.Since(start).Milliseconds()) //nolint:gosec // G115: Delivery timeout is capped at 10s, fits in int32
 
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		p.log.Warn("Webhook delivery failed with network error", "target_url", targetURL, "error", err)
 		_, _ = p.store.CreateWebhookDelivery(ctx, repository.CreateWebhookDeliveryParams{
 			WebhookID:           payload.WebhookID,
@@ -545,7 +565,9 @@ func (p *RedisTaskProcessor) ProcessSendWebhook(ctx context.Context, task *asynq
 		p.log.Debug("Could not record webhook delivery (webhook may have been removed)", "error", dbErr)
 	}
 
+	span.SetAttributes(attribute.Int("http.response.status_code", resp.StatusCode))
 	if resp.StatusCode >= 500 {
+		span.SetStatus(codes.Error, fmt.Sprintf("HTTP %d", resp.StatusCode))
 		return fmt.Errorf("webhook endpoint returned server error %d", resp.StatusCode)
 	}
 

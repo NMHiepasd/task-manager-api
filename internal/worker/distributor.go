@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"task-manager-api/pkg/tracer"
 	"time"
 
 	"github.com/hibiken/asynq"
@@ -84,6 +85,9 @@ func (d *RedisTaskDistributor) DistributeDeadlineReminder(ctx context.Context, p
 
 // DistributeSendWebhook enqueues a webhook delivery task with retry limits and execution timeout.
 func (d *RedisTaskDistributor) DistributeSendWebhook(ctx context.Context, payload SendWebhookPayload, opts ...asynq.Option) error {
+	if payload.Traceparent == "" {
+		payload.Traceparent = tracer.InjectTraceparent(ctx)
+	}
 	task, err := NewSendWebhookTask(payload)
 	if err != nil {
 		return err

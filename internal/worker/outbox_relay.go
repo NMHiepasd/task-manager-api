@@ -8,11 +8,16 @@ import (
 	"log/slog"
 	"sync"
 	"task-manager-api/internal/repository"
+	"task-manager-api/pkg/tracer"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // OutboxStore defines database interactions required by the outbox relay worker.
@@ -176,12 +181,26 @@ func (r *OutboxRelay) ProcessBatch(ctx context.Context) (int, error) {
 	publishedIDs := make([]uuid.UUID, 0, len(events))
 
 	for _, event := range events {
-		webhooks, err := r.store.ListActiveWebhooksForEvent(ctx, repository.ListActiveWebhooksForEventParams{
+		eventCtx := tracer.ExtractTraceparent(ctx, event.Traceparent.String)
+		eventCtx, span := otel.Tracer("outbox-relay").Start(
+			eventCtx,
+			"outbox.dispatch",
+			trace.WithSpanKind(trace.SpanKindProducer),
+			trace.WithAttributes(
+				attribute.String("outbox.event_id", event.ID.String()),
+				attribute.String("outbox.event_type", event.EventType),
+			),
+		)
+
+		webhooks, err := r.store.ListActiveWebhooksForEvent(eventCtx, repository.ListActiveWebhooksForEventParams{
 			UserID:    event.ActorID,
 			ProjectID: event.ProjectID,
 			EventType: event.EventType,
 		})
 		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+			span.End()
 			r.log.Error("Failed to list active webhooks for outbox event", "event_id", event.ID, "error", err)
 			r.handleEventFailure(ctx, event, err)
 			continue
@@ -192,6 +211,7 @@ func (r *OutboxRelay) ProcessBatch(ctx context.Context) (int, error) {
 			eventTimestamp = time.Now()
 		}
 
+		relayTraceparent := tracer.InjectTraceparent(eventCtx)
 		var enqueueErr error
 		for _, wh := range webhooks {
 			deliveryID := uuid.NewSHA1(event.ID, wh.ID[:])
@@ -207,12 +227,13 @@ func (r *OutboxRelay) ProcessBatch(ctx context.Context) (int, error) {
 				break
 			}
 
-			err = r.distributor.DistributeSendWebhook(ctx, SendWebhookPayload{
-				DeliveryID: deliveryID,
-				WebhookID:  wh.ID,
-				TargetURL:  wh.Url,
-				EventType:  event.EventType,
-				Payload:    envelopeBytes,
+			err = r.distributor.DistributeSendWebhook(eventCtx, SendWebhookPayload{
+				DeliveryID:  deliveryID,
+				WebhookID:   wh.ID,
+				TargetURL:   wh.Url,
+				EventType:   event.EventType,
+				Payload:     envelopeBytes,
+				Traceparent: relayTraceparent,
 			}, asynq.TaskID(deliveryID.String()))
 			if err != nil && !errors.Is(err, asynq.ErrTaskIDConflict) {
 				enqueueErr = fmt.Errorf("failed to enqueue webhook task: %w", err)
@@ -221,11 +242,15 @@ func (r *OutboxRelay) ProcessBatch(ctx context.Context) (int, error) {
 		}
 
 		if enqueueErr != nil {
+			span.RecordError(enqueueErr)
+			span.SetStatus(codes.Error, enqueueErr.Error())
+			span.End()
 			r.log.Warn("Failed to dispatch outbox event to webhook queue", "event_id", event.ID, "error", enqueueErr)
 			r.handleEventFailure(ctx, event, enqueueErr)
 			continue
 		}
 
+		span.End()
 		publishedIDs = append(publishedIDs, event.ID)
 	}
 
