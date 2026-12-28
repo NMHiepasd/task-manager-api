@@ -61,6 +61,10 @@ SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE
 SELECT format('REVOKE ALL ON TABLE public.schema_migrations FROM %I', :'app_user')
 WHERE to_regclass('public.schema_migrations') IS NOT NULL
 \gexec
+
+SELECT format('REVOKE UPDATE, DELETE ON TABLE public.audit_logs FROM %I', :'app_user')
+WHERE to_regclass('public.audit_logs') IS NOT NULL
+\gexec
 EOSQL
 
     echo "==> [init-roles] Provisioned least-privilege app role '${APP_DB_USER}' on '${DB_NAME}'"

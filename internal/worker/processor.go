@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"task-manager-api/internal/config"
@@ -57,7 +58,7 @@ type TaskStore interface {
 	ListAttachmentKeysForExpiredTasks(ctx context.Context, arg repository.ListAttachmentKeysForExpiredTasksParams) ([]repository.ListAttachmentKeysForExpiredTasksRow, error)
 	PurgeExpiredSoftDeletedTasks(ctx context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error)
 	PurgeExpiredSoftDeletedProjects(ctx context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error)
-	DeleteOldAuditLogs(ctx context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error)
+	PurgeExpiredAuditLogs(ctx context.Context, arg repository.PurgeExpiredAuditLogsParams) (int64, error)
 	ClaimPendingObjectDeletions(ctx context.Context, arg repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error)
 	DeletePendingObjectDeletion(ctx context.Context, id uuid.UUID) error
 	MarkPendingObjectDeletionFailed(ctx context.Context, arg repository.MarkPendingObjectDeletionFailedParams) error
@@ -238,7 +239,7 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 	now := time.Now()
 	cutoffDeliveries := pgtype.Timestamptz{Time: now.Add(-time.Duration(deliveriesDays) * 24 * time.Hour), Valid: true}
 	cutoffSoftDelete := pgtype.Timestamptz{Time: now.Add(-time.Duration(softDeleteDays) * 24 * time.Hour), Valid: true}
-	cutoffAuditLogs := pgtype.Timestamptz{Time: now.Add(-time.Duration(auditLogsDays) * 24 * time.Hour), Valid: true}
+	auditLogsInterval := pgtype.Interval{Days: int32(min(auditLogsDays, math.MaxInt32)), Valid: true} // #nosec G115 -- clamped to math.MaxInt32
 
 	deliveriesDeleted, err := p.purgeInBatches(batchSize, func(limit int32) (int64, error) {
 		return p.store.DeleteOldWebhookDeliveries(ctx, repository.DeleteOldWebhookDeliveriesParams{
@@ -317,9 +318,9 @@ func (p *RedisTaskProcessor) ProcessCleanupRetentionData(ctx context.Context, ta
 	p.addRetentionPurgedMetric("projects", projectsPurged)
 
 	auditLogsDeleted, err := p.purgeInBatches(batchSize, func(limit int32) (int64, error) {
-		return p.store.DeleteOldAuditLogs(ctx, repository.DeleteOldAuditLogsParams{
-			CreatedAt:  cutoffAuditLogs,
-			BatchLimit: limit,
+		return p.store.PurgeExpiredAuditLogs(ctx, repository.PurgeExpiredAuditLogsParams{
+			RetentionInterval: auditLogsInterval,
+			BatchLimit:        limit,
 		})
 	})
 	p.addRetentionPurgedMetric("audit_logs", auditLogsDeleted)

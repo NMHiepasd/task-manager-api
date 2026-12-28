@@ -49,28 +49,6 @@ func (q *Queries) CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) 
 	return i, err
 }
 
-const deleteOldAuditLogs = `-- name: DeleteOldAuditLogs :execrows
-DELETE FROM audit_logs
-WHERE id IN (
-    SELECT a.id FROM audit_logs a
-    WHERE a.created_at < $1
-    LIMIT $2
-)
-`
-
-type DeleteOldAuditLogsParams struct {
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	BatchLimit int32              `json:"batch_limit"`
-}
-
-func (q *Queries) DeleteOldAuditLogs(ctx context.Context, arg DeleteOldAuditLogsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOldAuditLogs, arg.CreatedAt, arg.BatchLimit)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const listAuditLogsKeyset = `-- name: ListAuditLogsKeyset :many
 SELECT id, actor_id, action, target_id, metadata, created_at FROM audit_logs
 WHERE ($2::varchar IS NULL OR action = $2)
@@ -122,4 +100,20 @@ func (q *Queries) ListAuditLogsKeyset(ctx context.Context, arg ListAuditLogsKeys
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeExpiredAuditLogs = `-- name: PurgeExpiredAuditLogs :one
+SELECT public.purge_expired_audit_logs($1::interval, $2::int)
+`
+
+type PurgeExpiredAuditLogsParams struct {
+	RetentionInterval pgtype.Interval `json:"retention_interval"`
+	BatchLimit        int32           `json:"batch_limit"`
+}
+
+func (q *Queries) PurgeExpiredAuditLogs(ctx context.Context, arg PurgeExpiredAuditLogsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, purgeExpiredAuditLogs, arg.RetentionInterval, arg.BatchLimit)
+	var purge_expired_audit_logs int64
+	err := row.Scan(&purge_expired_audit_logs)
+	return purge_expired_audit_logs, err
 }

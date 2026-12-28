@@ -91,7 +91,7 @@ func (m *mockAdminQuerier) DeleteOldWebhookDeliveries(context.Context, repositor
 	return 0, nil
 }
 
-func (m *mockAdminQuerier) DeleteOldAuditLogs(context.Context, repository.DeleteOldAuditLogsParams) (int64, error) {
+func (m *mockAdminQuerier) PurgeExpiredAuditLogs(context.Context, repository.PurgeExpiredAuditLogsParams) (int64, error) {
 	return 0, nil
 }
 

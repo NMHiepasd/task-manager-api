@@ -39,7 +39,7 @@ type mockWorkerStore struct {
 	insertPendingObjectDeletionsFn    func(ctx context.Context, storageKeys []string) (int64, error)
 	purgeExpiredTasksFn               func(ctx context.Context, arg repository.PurgeExpiredSoftDeletedTasksParams) (int64, error)
 	purgeExpiredProjectsFn            func(ctx context.Context, arg repository.PurgeExpiredSoftDeletedProjectsParams) (int64, error)
-	deleteOldAuditLogsFn              func(ctx context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error)
+	purgeExpiredAuditLogsFn           func(ctx context.Context, arg repository.PurgeExpiredAuditLogsParams) (int64, error)
 	claimPendingObjectDeletionsFn     func(ctx context.Context, arg repository.ClaimPendingObjectDeletionsParams) ([]repository.PendingObjectDeletion, error)
 	deletePendingObjectDeletionFn     func(ctx context.Context, id uuid.UUID) error
 	markPendingObjectDeletionFailedFn func(ctx context.Context, arg repository.MarkPendingObjectDeletionFailedParams) error
@@ -122,9 +122,9 @@ func (m *mockWorkerStore) PurgeExpiredSoftDeletedProjects(ctx context.Context, a
 	return 0, nil
 }
 
-func (m *mockWorkerStore) DeleteOldAuditLogs(ctx context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error) {
-	if m.deleteOldAuditLogsFn != nil {
-		return m.deleteOldAuditLogsFn(ctx, arg)
+func (m *mockWorkerStore) PurgeExpiredAuditLogs(ctx context.Context, arg repository.PurgeExpiredAuditLogsParams) (int64, error) {
+	if m.purgeExpiredAuditLogsFn != nil {
+		return m.purgeExpiredAuditLogsFn(ctx, arg)
 	}
 	return 0, nil
 }
@@ -1175,7 +1175,6 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 	t.Run("Success_PersistsPendingObjectDeletions", func(t *testing.T) {
 		t.Parallel()
 		expected30d := time.Now().Add(-30 * 24 * time.Hour)
-		expected90d := time.Now().Add(-90 * 24 * time.Hour)
 
 		var persistedKeys []string
 		appMetrics := metrics.NewMetrics()
@@ -1208,9 +1207,9 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 				assert.Equal(t, int32(1000), arg.BatchLimit)
 				return 2, nil
 			},
-			deleteOldAuditLogsFn: func(_ context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error) {
-				assert.True(t, arg.CreatedAt.Valid)
-				assert.WithinDuration(t, expected90d, arg.CreatedAt.Time, 5*time.Second)
+			purgeExpiredAuditLogsFn: func(_ context.Context, arg repository.PurgeExpiredAuditLogsParams) (int64, error) {
+				assert.True(t, arg.RetentionInterval.Valid)
+				assert.Equal(t, int32(90), arg.RetentionInterval.Days)
 				assert.Equal(t, int32(1000), arg.BatchLimit)
 				return 20, nil
 			},
@@ -1239,7 +1238,6 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 		t.Parallel()
 		expected7d := time.Now().Add(-7 * 24 * time.Hour)
 		expected14d := time.Now().Add(-14 * 24 * time.Hour)
-		expected60d := time.Now().Add(-60 * 24 * time.Hour)
 
 		var deliveryBatches int
 		store := &mockWorkerStore{
@@ -1260,8 +1258,10 @@ func TestRedisTaskProcessor_ProcessCleanupRetentionData(t *testing.T) {
 				assert.WithinDuration(t, expected14d, arg.DeletedAt.Time, 5*time.Second)
 				return 0, nil
 			},
-			deleteOldAuditLogsFn: func(_ context.Context, arg repository.DeleteOldAuditLogsParams) (int64, error) {
-				assert.WithinDuration(t, expected60d, arg.CreatedAt.Time, 5*time.Second)
+			purgeExpiredAuditLogsFn: func(_ context.Context, arg repository.PurgeExpiredAuditLogsParams) (int64, error) {
+				assert.True(t, arg.RetentionInterval.Valid)
+				assert.Equal(t, int32(60), arg.RetentionInterval.Days)
+				assert.Equal(t, int32(2), arg.BatchLimit)
 				return 0, nil
 			},
 		}
