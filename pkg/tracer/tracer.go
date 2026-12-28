@@ -130,3 +130,12 @@ func ExtractTraceparent(ctx context.Context, traceparent string) context.Context
 	carrier := propagation.MapCarrier{"traceparent": tp}
 	return w3cTracePropagator.Extract(ctx, carrier)
 }
+
+// TraceIDFromContext returns the active span's hex trace_id, or an empty string when no valid span is present.
+func TraceIDFromContext(ctx context.Context) string {
+	sc := trace.SpanContextFromContext(ctx)
+	if !sc.IsValid() {
+		return ""
+	}
+	return sc.TraceID().String()
+}

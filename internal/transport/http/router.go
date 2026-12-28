@@ -15,6 +15,7 @@ import (
 	"task-manager-api/internal/transport/http/middleware"
 	"task-manager-api/pkg/metrics"
 	"task-manager-api/pkg/token"
+	"task-manager-api/pkg/tracer"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -114,7 +115,7 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			"ROUTE_NOT_FOUND",
 			c.Request.URL.Path,
 			reqID,
-		))
+		).WithTraceID(tracer.TraceIDFromContext(c.Request.Context())))
 	})
 
 	// NoMethod handler: RFC 9457 405
@@ -127,7 +128,7 @@ func NewRouter(deps RouterDependencies) *gin.Engine {
 			"METHOD_NOT_ALLOWED",
 			c.Request.URL.Path,
 			reqID,
-		))
+		).WithTraceID(tracer.TraceIDFromContext(c.Request.Context())))
 	})
 
 	// Health and probe endpoints (unauthenticated)

@@ -1,4 +1,4 @@
-.PHONY: help run build test test-race test-integration test-fuzz test-migrations bench load-test schemathesis cover lint swagger migrate-up migrate-down db-roles sqlc docker-up docker-down
+.PHONY: help run build test test-race test-integration test-fuzz test-migrations bench load-test schemathesis cover lint swagger migrate-up migrate-down db-roles sqlc docker-up docker-down demo trace-demo
 
 # Default target
 .DEFAULT_GOAL := help
@@ -28,6 +28,8 @@ help: ## Show this help message
 	@echo "  sqlc              Generate type-safe Go database code from SQL queries"
 	@echo "  docker-up         Start Docker containers (PostgreSQL, Adminer)"
 	@echo "  docker-down       Stop and remove Docker containers"
+	@echo "  demo              Boot demo stack, migrate, seed sample data, and print URLs"
+	@echo "  trace-demo        Boot Jaeger tracing overlay, trigger task -> webhook trace, and print Jaeger URL"
 
 run: ## Run the API server locally
 	go run ./cmd/api
@@ -99,3 +101,6 @@ docker-down: ## Stop Docker services
 
 demo: ## Boot demo stack, migrate, seed sample data, and print URLs
 	bash scripts/demo.sh
+
+trace-demo: ## Boot Jaeger tracing overlay, trigger task -> webhook trace, and print Jaeger URL
+	bash scripts/trace-demo.sh
