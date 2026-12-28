@@ -63,7 +63,7 @@ func (m *mockIdempotencyQuerier) DeleteOldWebhookDeliveries(_ context.Context, _
 	return 0, nil
 }
 
-func (m *mockIdempotencyQuerier) DeleteOldAuditLogs(_ context.Context, _ repository.DeleteOldAuditLogsParams) (int64, error) {
+func (m *mockIdempotencyQuerier) PurgeExpiredAuditLogs(_ context.Context, _ repository.PurgeExpiredAuditLogsParams) (int64, error) {
 	return 0, nil
 }
 
