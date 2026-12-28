@@ -14,7 +14,14 @@ type ProblemDetails struct {
 	Code          string         `json:"code,omitempty"`
 	Instance      string         `json:"instance,omitempty"`
 	RequestID     string         `json:"request_id,omitempty"`
+	TraceID       string         `json:"trace_id,omitempty"`
 	InvalidParams []InvalidParam `json:"invalid_params,omitempty"`
+}
+
+// WithTraceID attaches an optional OpenTelemetry trace_id extension field (omitted from JSON when empty).
+func (p ProblemDetails) WithTraceID(traceID string) ProblemDetails {
+	p.TraceID = traceID
+	return p
 }
 
 // NewProblem creates a new ProblemDetails object with defaults based on status code.

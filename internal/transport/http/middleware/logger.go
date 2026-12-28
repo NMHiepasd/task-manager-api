@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"log/slog"
+	"task-manager-api/pkg/tracer"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -33,6 +34,9 @@ func StructuredLogger(logger *slog.Logger) gin.HandlerFunc {
 			slog.Int("status", status),
 			slog.Duration("latency", latency),
 			slog.String("client_ip", c.ClientIP()),
+		}
+		if traceID := tracer.TraceIDFromContext(c.Request.Context()); traceID != "" {
+			attrs = append(attrs, slog.String("trace_id", traceID))
 		}
 
 		level := slog.LevelInfo

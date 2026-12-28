@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"task-manager-api/internal/domain"
+	"task-manager-api/pkg/tracer"
 	"unicode"
 
 	"github.com/gin-gonic/gin"
@@ -29,6 +30,7 @@ func ErrorHandler(logger *slog.Logger) gin.HandlerFunc {
 
 		err := c.Errors.Last().Err
 		reqID := GetRequestID(c)
+		traceID := tracer.TraceIDFromContext(c.Request.Context())
 		path := c.Request.URL.Path
 
 		c.Header("Content-Type", "application/problem+json")
@@ -43,7 +45,7 @@ func ErrorHandler(logger *slog.Logger) gin.HandlerFunc {
 					Reason: formatValidationReason(fe),
 				})
 			}
-			c.JSON(http.StatusBadRequest, domain.NewValidationProblem("Input validation failed", params, path, reqID))
+			c.JSON(http.StatusBadRequest, domain.NewValidationProblem("Input validation failed", params, path, reqID).WithTraceID(traceID))
 			return
 		}
 
@@ -51,10 +53,10 @@ func ErrorHandler(logger *slog.Logger) gin.HandlerFunc {
 		var dve domain.ValidationErrors
 		var dvePtr *domain.ValidationErrors
 		if errors.As(err, &dve) {
-			c.JSON(http.StatusBadRequest, domain.NewValidationProblem(dve.Message, dve.Params, path, reqID))
+			c.JSON(http.StatusBadRequest, domain.NewValidationProblem(dve.Message, dve.Params, path, reqID).WithTraceID(traceID))
 			return
 		} else if errors.As(err, &dvePtr) && dvePtr != nil {
-			c.JSON(http.StatusBadRequest, domain.NewValidationProblem(dvePtr.Message, dvePtr.Params, path, reqID))
+			c.JSON(http.StatusBadRequest, domain.NewValidationProblem(dvePtr.Message, dvePtr.Params, path, reqID).WithTraceID(traceID))
 			return
 		}
 
@@ -67,7 +69,7 @@ func ErrorHandler(logger *slog.Logger) gin.HandlerFunc {
 				"PAYLOAD_TOO_LARGE",
 				path,
 				reqID,
-			))
+			).WithTraceID(traceID))
 			return
 		}
 
@@ -81,7 +83,7 @@ func ErrorHandler(logger *slog.Logger) gin.HandlerFunc {
 				"MALFORMED_JSON",
 				path,
 				reqID,
-			))
+			).WithTraceID(traceID))
 			return
 		}
 
@@ -132,14 +134,18 @@ func ErrorHandler(logger *slog.Logger) gin.HandlerFunc {
 			detail = "The request processing exceeded the maximum allowed time"
 
 		default:
-			logger.Error("Unhandled error in request pipeline",
+			logArgs := []any{
 				"error", err,
 				"request_id", reqID,
 				"path", path,
-			)
+			}
+			if traceID != "" {
+				logArgs = append(logArgs, "trace_id", traceID)
+			}
+			logger.Error("Unhandled error in request pipeline", logArgs...)
 		}
 
-		c.JSON(status, domain.NewProblem(status, detail, code, path, reqID))
+		c.JSON(status, domain.NewProblem(status, detail, code, path, reqID).WithTraceID(traceID))
 	}
 }
 
