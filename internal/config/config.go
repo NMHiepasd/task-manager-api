@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"task-manager-api/pkg/crypto"
 	"time"
@@ -99,6 +100,11 @@ type Config struct {
 	WebhookEncryptionKeys        string `env:"WEBHOOK_ENCRYPTION_KEYS"`
 	WebhookEncryptionActiveKeyID string `env:"WEBHOOK_ENCRYPTION_ACTIVE_KEY_ID"`
 	WebhookAllowLegacyPlaintext  bool   `env:"WEBHOOK_ALLOW_LEGACY_PLAINTEXT" envDefault:"false"`
+
+	// OpenTelemetry Tracing
+	OTelServiceName        string  `env:"OTEL_SERVICE_NAME" envDefault:"task-manager-api"`
+	OTelExporterEndpoint   string  `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
+	OTelTracesSamplerRatio float64 `env:"OTEL_TRACES_SAMPLER_ARG" envDefault:"0.1"`
 }
 
 // Load parses environment variables into Config and validates required fields.
@@ -247,6 +253,10 @@ func (c *Config) Validate(env string) error {
 	}
 	if c.RetentionBatchSize <= 0 {
 		errs = append(errs, fmt.Errorf("RETENTION_BATCH_SIZE must be positive, got %d", c.RetentionBatchSize))
+	}
+
+	if math.IsNaN(c.OTelTracesSamplerRatio) || c.OTelTracesSamplerRatio < 0 || c.OTelTracesSamplerRatio > 1 {
+		errs = append(errs, fmt.Errorf("OTEL_TRACES_SAMPLER_ARG must be between 0 and 1, got %v", c.OTelTracesSamplerRatio))
 	}
 
 	return errors.Join(errs...)

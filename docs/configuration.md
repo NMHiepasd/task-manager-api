@@ -97,12 +97,17 @@ cp .env.example .env
 | `GRAFANA_ADMIN_USER` | `admin` | Grafana admin username (`docker-compose.monitoring.yml`) |
 | `GRAFANA_ADMIN_PASSWORD` | *(required with monitoring)* | Grafana admin password |
 | `GRAFANA_PORT` | `3001` | Localhost-bound Grafana port (`127.0.0.1:3001`) |
+| `OTEL_SERVICE_NAME` | `task-manager-api` | OpenTelemetry `service.name` resource attribute (ADR-0031) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | *(empty — noop)* | OTLP/HTTP collector endpoint (e.g. `http://jaeger:4318`); empty disables tracing with zero network I/O |
+| `OTEL_TRACES_SAMPLER_ARG` | `0.1` | Sampling ratio in `[0, 1]` for `parentbased_traceidratio` sampler (`1.0` in `docker-compose.tracing.yml`) |
+| `JAEGER_UI_PORT` | `16686` | Localhost-bound Jaeger UI port in `docker-compose.tracing.yml` (`127.0.0.1:16686`) |
+| `JAEGER_MEMORY_MAX_TRACES` | `10000` | In-memory trace cap for local Jaeger all-in-one container |
 
 ---
 
 ## 5. Production Resource Sizing & Digest Pinning
 
-All container images across [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml), [`docker-compose.prod.yml`](../docker-compose.prod.yml), and [`docker-compose.monitoring.yml`](../docker-compose.monitoring.yml) are pinned to immutable SHA-256 digests (`image:tag@sha256:...`).
+All container images across [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml), [`docker-compose.prod.yml`](../docker-compose.prod.yml), [`docker-compose.monitoring.yml`](../docker-compose.monitoring.yml), and [`docker-compose.tracing.yml`](../docker-compose.tracing.yml) are pinned to immutable SHA-256 digests (`image:tag@sha256:...`).
 
 Default single-node resource caps in `docker-compose.prod.yml` / `docker-compose.monitoring.yml`:
 - `caddy`: `128m` / `0.50` CPU

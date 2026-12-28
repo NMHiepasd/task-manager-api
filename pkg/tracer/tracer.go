@@ -3,41 +3,106 @@ package tracer
 import (
 	"context"
 	"fmt"
+	"math"
+	"net/url"
+	"strings"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
-// InitTracer configures the global OpenTelemetry TracerProvider with standard W3C TraceContext propagation.
-func InitTracer(_ context.Context, serviceName, environment string) (*sdktrace.TracerProvider, func(context.Context) error, error) {
+// DefaultSampleRatio is the default trace sampling ratio (10%) for parentbased_traceidratio.
+const DefaultSampleRatio = 0.1
+
+// Config holds OpenTelemetry tracing configuration.
+type Config struct {
+	ServiceName  string
+	Environment  string
+	OTLPEndpoint string  // Empty disables tracing (noop provider, zero network I/O).
+	SampleRatio  float64 // Ratio in [0.0, 1.0] for ParentBased(TraceIDRatioBased).
+}
+
+// Init configures the global OpenTelemetry TracerProvider and W3C TraceContext propagator.
+// When cfg.OTLPEndpoint is empty, it installs a noop TracerProvider without opening any network connections.
+func Init(ctx context.Context, cfg Config) (trace.TracerProvider, func(context.Context) error, error) {
+	if math.IsNaN(cfg.SampleRatio) || cfg.SampleRatio < 0 || cfg.SampleRatio > 1 {
+		return nil, nil, fmt.Errorf("invalid OTEL_TRACES_SAMPLER_ARG %v: must be in [0, 1]", cfg.SampleRatio)
+	}
+
+	propagator := propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{},
+		propagation.Baggage{},
+	)
+	otel.SetTextMapPropagator(propagator)
+
+	endpoint := strings.TrimSpace(cfg.OTLPEndpoint)
+	if endpoint == "" {
+		tp := noop.NewTracerProvider()
+		otel.SetTracerProvider(tp)
+		return tp, func(context.Context) error { return nil }, nil
+	}
+
+	serviceName := strings.TrimSpace(cfg.ServiceName)
+	if serviceName == "" {
+		serviceName = "task-manager-api"
+	}
+
+	expOpts, err := exporterOptions(endpoint)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	exporter, err := otlptracehttp.New(ctx, expOpts...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to create OTLP HTTP trace exporter: %w", err)
+	}
+
 	res, err := resource.Merge(
 		resource.Default(),
 		resource.NewSchemaless(
 			semconv.ServiceNameKey.String(serviceName),
-			semconv.DeploymentEnvironmentKey.String(environment),
+			semconv.DeploymentEnvironmentKey.String(cfg.Environment),
 		),
 	)
 	if err != nil {
+		_ = exporter.Shutdown(ctx)
 		return nil, nil, fmt.Errorf("failed to create otel resource: %w", err)
 	}
 
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithResource(res),
-		sdktrace.WithSampler(sdktrace.AlwaysSample()),
+		sdktrace.WithBatcher(exporter),
+		sdktrace.WithSampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(cfg.SampleRatio))),
 	)
 
 	otel.SetTracerProvider(tp)
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
-		propagation.TraceContext{},
-		propagation.Baggage{},
-	))
+	return tp, tp.Shutdown, nil
+}
 
-	cleanup := func(shutdownCtx context.Context) error {
-		return tp.Shutdown(shutdownCtx)
+func exporterOptions(endpoint string) ([]otlptracehttp.Option, error) {
+	if strings.HasPrefix(endpoint, "http://") || strings.HasPrefix(endpoint, "https://") {
+		u, err := url.Parse(endpoint)
+		if err != nil || u.Host == "" {
+			return nil, fmt.Errorf("invalid OTEL_EXPORTER_OTLP_ENDPOINT %q", endpoint)
+		}
+		opts := []otlptracehttp.Option{otlptracehttp.WithEndpoint(u.Host)}
+		if u.Scheme == "http" {
+			opts = append(opts, otlptracehttp.WithInsecure())
+		}
+		if u.Path != "" && u.Path != "/" {
+			opts = append(opts, otlptracehttp.WithURLPath(u.Path))
+		}
+		return opts, nil
 	}
 
-	return tp, cleanup, nil
+	return []otlptracehttp.Option{
+		otlptracehttp.WithEndpoint(endpoint),
+		otlptracehttp.WithInsecure(),
+	}, nil
 }
