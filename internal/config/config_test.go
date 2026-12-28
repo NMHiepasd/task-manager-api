@@ -550,3 +550,19 @@ func TestConfig_Validate_RetentionMustBePositive(t *testing.T) {
 		}
 	}
 }
+
+func TestConfig_Validate_OTelSamplerRatio(t *testing.T) {
+	for _, valid := range []float64{0, 0.1, 0.5, 1.0} {
+		cfg := validProductionConfig()
+		cfg.OTelTracesSamplerRatio = valid
+		require.NoError(t, cfg.Validate("production"))
+	}
+
+	for _, invalid := range []float64{-0.1, 1.1} {
+		cfg := validProductionConfig()
+		cfg.OTelTracesSamplerRatio = invalid
+		err := cfg.Validate("production")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "OTEL_TRACES_SAMPLER_ARG")
+	}
+}

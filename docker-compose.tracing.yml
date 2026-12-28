@@ -1,0 +1,28 @@
+# Opt-in local Jaeger distributed tracing overlay (ADR-0031).
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.tracing.yml up -d --build
+# Jaeger UI: http://127.0.0.1:16686 (bound strictly to loopback; OTLP 4317/4318 internal-only).
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.63.0@sha256:fd5697c37ba041a91cfca1d62621d32cdeb2041c0febc2f1579e5bac6f21e34b
+    container_name: task_manager_jaeger
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      MEMORY_MAX_TRACES: ${JAEGER_MEMORY_MAX_TRACES:-10000}
+    expose:
+      - "4317"
+      - "4318"
+    ports:
+      - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
+    networks:
+      - task_network
+
+  api:
+    environment:
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-task-manager-api}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
+    depends_on:
+      jaeger:
+        condition: service_started

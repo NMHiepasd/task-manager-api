@@ -94,11 +94,23 @@ func main() {
 		log.Info("Redis cache connection established", "url", maskRedisURL(cacheRedisURL))
 	}
 
-	// 5. Initialize OpenTelemetry tracing
-	_, tracerCleanup, err := tracer.InitTracer(ctx, "task-manager-api", cfg.AppEnv)
+	// 5. Initialize OpenTelemetry tracing (noop when OTEL_EXPORTER_OTLP_ENDPOINT is empty)
+	_, tracerCleanup, err := tracer.Init(ctx, tracer.Config{
+		ServiceName:  cfg.OTelServiceName,
+		Environment:  cfg.AppEnv,
+		OTLPEndpoint: cfg.OTelExporterEndpoint,
+		SampleRatio:  cfg.OTelTracesSamplerRatio,
+	})
 	if err != nil {
 		log.Warn("Failed to initialize OpenTelemetry tracer", "error", err)
 	} else {
+		if cfg.OTelExporterEndpoint != "" {
+			log.Info("OpenTelemetry tracing enabled",
+				"service", cfg.OTelServiceName,
+				"endpoint", cfg.OTelExporterEndpoint,
+				"sample_ratio", cfg.OTelTracesSamplerRatio,
+			)
+		}
 		defer func() {
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
